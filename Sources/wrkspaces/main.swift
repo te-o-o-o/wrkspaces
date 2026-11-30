@@ -310,12 +310,17 @@ final class App: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc func quit() {
+    @objc func quit() { NSApp.terminate(nil) }
+
+    /// Every way out comes here: our Quit, a signal, but also a Quit Apple event (`osascript`,
+    /// logout, shutdown), which never calls `quit()`. Left parked, the windows would be taken
+    /// for a crash's strays at the next launch and land at the fallback position.
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         refresh()
         if started { remember() }  // before the windows come back: parked ones are still known as such
         saved.forEach { elements[$0.key]?.setPosition($0.value) }
         recoverStrays()  // anything still parked that we lost track of
-        NSApp.terminate(nil)
+        return .terminateNow
     }
 
     // MARK: menu bar
