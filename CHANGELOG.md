@@ -13,6 +13,7 @@
 ### Fixed
 
 - Locking the Mac or waking it from sleep no longer brings every window onto the current workspace at the top-left corner.
+- Quitting wrkspaces from a script, a logout or a shutdown puts the hidden windows back too: they no longer reopen shifted down and to the right.
 
 ## 0.2.1 (2026-11-26)
 

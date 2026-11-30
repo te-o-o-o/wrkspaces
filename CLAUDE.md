@@ -24,6 +24,7 @@ This project is outside the global stack table on purpose (macOS-only app, Swift
 - `swift test` sometimes fails with "plugin for module 'TestingMacros' not found" (Command Line Tools bug, random, even with no change): just rerun.
 - `#expect(cgfloat == 1512 + 2560 - 1)` fails although both are 4071: write the literal.
 - From `swift run`, Accessibility permission belongs to the terminal app, not to the binary.
+- A Quit Apple event (`osascript -e 'quit app "wrkspaces"'`, logout, shutdown) calls `NSApp.terminate` directly, never our `quit()`: putting windows back lives in `applicationShouldTerminate`.
 - From `swift run`, the defaults domain is `wrkspaces`, not the bundle id: its saved places and count are its own.
 - AX misses windows on some reads (a busy app, every app while the Mac wakes from sleep). Forgetting them on one miss lost their workspace and their real place: everything came back on the current workspace at the fallback position. `refresh()` only forgets a window the window server no longer lists (`windowServerIDs()`).
 - Each `./bundle.sh` changes the ad-hoc signature: the Accessibility grant no longer matches, reset it with `tccutil reset Accessibility io.github.te-o-o-o.wrkspaces`.
