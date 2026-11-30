@@ -10,6 +10,10 @@
 
 - The grid has a solid dark background: it stays readable over a white page.
 
+### Fixed
+
+- Locking the Mac or waking it from sleep no longer brings every window onto the current workspace at the top-left corner.
+
 ## 0.2.1 (2026-11-26)
 
 ### Changed
