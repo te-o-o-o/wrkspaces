@@ -9,6 +9,7 @@
 ### Changed
 
 - The grid has a solid dark background: it stays readable over a white page.
+- Switching workspaces stays fast while an app is busy (an IDE indexing, a long query): wrkspaces waits for it once instead of once per window.
 
 ### Fixed
 

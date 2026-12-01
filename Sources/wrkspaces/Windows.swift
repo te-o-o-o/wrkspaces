@@ -61,14 +61,19 @@ private func isSystemAgent(_ app: NSRunningApplication) -> Bool {
 /// Standard, visible windows of every regular app. Minimized and native full-screen
 /// windows are skipped: they live outside our workspaces. So are floating ones (always-on-top
 /// popups like copycopy's): parked, their app saved the corner as their place and reopened there.
-func allWindows() -> [AXUIElement] {
-    let normal = windowServerIDs()
-    return NSWorkspace.shared.runningApplications
+/// `busy`: apps that timed out listing their windows. Every further read of their windows
+/// would wait the full timeout again, so the caller keeps them as they were without asking.
+func allWindows(listed normal: Set<CGWindowID> = windowServerIDs()) -> (windows: [AXUIElement], busy: Set<pid_t>) {
+    var busy: Set<pid_t> = []
+    let windows = NSWorkspace.shared.runningApplications
         // Menu bar apps (no Dock icon) count too: their real windows, like Stats' Bluetooth one,
         // belong to a workspace. Their popovers are not standard windows, the filter below drops them.
         .filter { $0.activationPolicy != .prohibited && $0.processIdentifier != getpid() && !isSystemAgent($0) }
         .flatMap { app -> [AXUIElement] in
-            AXUIElementCreateApplication(app.processIdentifier).get(kAXWindowsAttribute) ?? []
+            var v: CFTypeRef?
+            let err = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute as CFString, &v)
+            if err == .cannotComplete { busy.insert(app.processIdentifier) }
+            return v as? [AXUIElement] ?? []
         }
         .filter {
             ($0.get(kAXSubroleAttribute) as String?) == kAXStandardWindowSubrole
@@ -76,6 +81,7 @@ func allWindows() -> [AXUIElement] {
                 && ($0.get("AXFullScreen") as Bool?) != true
                 && $0.windowID.map(normal.contains) == true
         }
+    return (windows, busy)
 }
 
 /// Every normal-layer window the window server has, minimized and hidden ones included. It
