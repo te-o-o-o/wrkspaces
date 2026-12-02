@@ -121,7 +121,7 @@ final class GridView: NSView {
     var rows: CGFloat { CGFloat(max(1, (apps.count + 2) / 3)) }
     var tilesBottom: CGFloat { Self.pad + Self.tile.height * rows + Self.gap * (rows - 1) }
     var iconsTop: CGFloat { tilesBottom + Self.gap * 1.5 }
-    var toggleTop: CGFloat { iconsTop + Self.iconBox + 16 }
+    var toggleTop: CGFloat { iconsTop + Self.iconBox + 44 }
     var linesTop: CGFloat { toggleTop + Self.lineHeight + 4 }
     var shortcuts: [(String, String)] { [
         ("⌃1 … ⌃\(apps.count)", "Go to workspace"),
@@ -285,7 +285,7 @@ final class GridView: NSView {
         return NSRect(x: x, y: r.maxY - 10 - 2 * side - 4 + CGFloat(k / 4) * step, width: side, height: side)
     }
 
-    static let footerHeight: CGFloat = 38  // space, the separator and one line
+    static let footerHeight: CGFloat = 30  // the separator and one line
     static let footerBottom: CGFloat = 7  // as much under the text as between it and the separator
     static let small = NSFont.systemFont(ofSize: 12)
     var footerTop: CGFloat { bounds.height - Self.footerBottom - Self.lineHeight }

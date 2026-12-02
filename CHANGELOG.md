@@ -4,7 +4,7 @@
 
 ### Changed
 
-- The shortcuts and the line at the bottom of the grid have more room above them.
+- The shortcuts sit right above the line at the bottom of the grid, with more room above them.
 
 ### Fixed
 
