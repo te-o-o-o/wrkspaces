@@ -208,13 +208,14 @@ final class GridView: NSView {
         needsDisplay = true
     }
 
-    /// An open hand over an app icon says it can be dragged, a closed one while it is.
+    /// An open hand over an app icon says it can be dragged, a closed one while it is; a pointing
+    /// one over what a click picks.
     private func updateCursor() {
         if dragAt != nil {
             NSCursor.closedHand.set()
         } else if let p = hover, let i = tile(at: p), apps[i].prefix(Self.appsPerTile).indices.contains(where: { appRect(i, $0).contains(p) }) {
             NSCursor.openHand.set()
-        } else if let p = hover, showsIcons, links.contains(where: { $0.contains(p) }) {
+        } else if let p = hover, tile(at: p) != nil || showsIcons && links.contains(where: { $0.contains(p) }) {
             NSCursor.pointingHand.set()
         } else {
             NSCursor.arrow.set()
@@ -320,7 +321,9 @@ final class GridView: NSView {
         let w = textWidth(loginLabel)
         return NSRect(x: quitRect.minX - 20 - w, y: footerTop, width: w, height: Self.lineHeight)
     }
-    var links: [NSRect] { [quitRect, loginRect] + (footerActionEnabled ? [actionRect] : []) }
+    var links: [NSRect] {
+        [quitRect, loginRect] + (footerActionEnabled ? [actionRect] : []) + IconStyle.allCases.map(iconRect) + (1...maxWorkspaces).map(countHit)
+    }
 
     var toggleRect: NSRect { NSRect(x: Self.pad, y: toggleTop, width: bounds.width - Self.pad * 2, height: Self.lineHeight) }
 
