@@ -14,8 +14,7 @@ final class Updater {
     private(set) var available: Release?
     private(set) var installing = false
     private(set) var checking = false
-    private(set) var failed = false  // the last check got no release back
-    private(set) var checked = false  // a check got an answer: up to date unless `available`
+    private(set) var lastCheckWorked: Bool?  // got a release back: up to date unless `available`; nil before the first check
     var onChange: () -> Void = {}
 
     let bundle = Bundle.main.bundleURL
@@ -56,8 +55,7 @@ final class Updater {
             let r = data.flatMap { parseRelease($0, asset: Self.asset) }
             DispatchQueue.main.async {
                 self.checking = false
-                self.failed = r == nil
-                self.checked = r != nil
+                self.lastCheckWorked = r != nil
                 if let r, isNewer(r.version, than: self.version) { self.available = r }
                 self.onChange()
             }

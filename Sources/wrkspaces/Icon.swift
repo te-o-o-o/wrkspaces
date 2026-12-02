@@ -6,11 +6,9 @@ import WrkspacesCore
 enum IconStyle: String, CaseIterable {
     case window, blob, flower, ring
 
-    static let defaultsKey = "icon"
-
     static var saved: IconStyle {
-        get { UserDefaults.standard.string(forKey: defaultsKey).flatMap(IconStyle.init) ?? .window }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: defaultsKey) }
+        get { UserDefaults.standard.string(forKey: "icon").flatMap(IconStyle.init) ?? .window }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "icon") }
     }
 }
 
@@ -94,12 +92,3 @@ private func drawRing(_ n: Int, of count: Int) {
 }
 
 let updateAmber = NSColor(srgbRed: 0.96, green: 0.65, blue: 0.14, alpha: 1)  // #F5A524: seen, without alarming
-
-/// The dot on the menu bar icon while an update is out. A subview, not drawn into the mascot,
-/// which stays a template image that macOS tints for the menu bar.
-final class Dot: NSView {
-    override func draw(_: NSRect) {
-        updateAmber.setFill()
-        NSBezierPath(ovalIn: bounds).fill()
-    }
-}
