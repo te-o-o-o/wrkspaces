@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The shortcuts and the line at the bottom of the grid have more room above them.
+
 ### Fixed
 
 - A window closed in an app that keeps it for later (Amphetamine's settings) no longer stays in the grid.
