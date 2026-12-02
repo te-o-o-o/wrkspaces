@@ -179,7 +179,8 @@ final class App: NSObject, NSApplicationDelegate {
 
     /// ⌃ released on a selected app: its last used window on this workspace comes forward.
     func focusApp(_ pid: pid_t) {
-        refresh()
+        // No refresh: the ⌃N that showed the grid just read every window, and reading them again
+        // on release, through a browser busy loading a page, was the lag before the app came forward.
         if let id = byRecency(ws.windows(in: ws.current).filter({ elements[$0]?.pid == pid }), stacking: stackingOrder()).first {
             focusOrNothing(id)
         }

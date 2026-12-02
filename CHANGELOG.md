@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Switching workspaces, and picking an app with ⌃ held, wait less on an app busy loading a page.
+
 ## 0.3.0 (2026-12-01)
 
 ### Added
