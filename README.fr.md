@@ -59,7 +59,7 @@ swift test
 swift run wrkspaces
 ```
 
-Principe : les fenêtres des autres bureaux sont garées dans le coin en bas à droite de l'écran, comme le fait AeroSpace. Décisions et pièges dans [docs/notes.fr.md](docs/notes.fr.md).
+Principe : les fenêtres des autres bureaux sont garées dans le coin en bas à droite de l'écran, comme le fait AeroSpace. Décisions et pièges dans [docs/notes.md](docs/notes.md) (en anglais).
 
 ## Licence
 
