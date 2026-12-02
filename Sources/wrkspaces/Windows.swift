@@ -11,6 +11,16 @@ extension AXUIElement {
         return v as? T
     }
 
+    /// Several attributes in one round trip: an app busy loading a page answers each one slowly
+    /// (3 reads per window took 2-3× longer than one, even with every app idle).
+    func attributes(_ names: [String]) -> [AnyObject?] {
+        var values: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(self, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &values) == .success,
+              let list = values as [AnyObject]?, list.count == names.count else { return names.map { _ in nil } }
+        // An attribute that failed comes back as an AXValue holding its error.
+        return list.map { v in CFGetTypeID(v) == AXValueGetTypeID() && AXValueGetType(v as! AXValue) == .axError ? nil : v }
+    }
+
     var position: CGPoint? {
         guard let v: AXValue = get(kAXPositionAttribute) else { return nil }
         var p = CGPoint.zero
@@ -76,10 +86,9 @@ func allWindows(listed normal: Set<CGWindowID> = windowServerIDs()) -> (windows:
             return v as? [AXUIElement] ?? []
         }
         .filter {
-            ($0.get(kAXSubroleAttribute) as String?) == kAXStandardWindowSubrole
-                && ($0.get(kAXMinimizedAttribute) as Bool?) != true
-                && ($0.get("AXFullScreen") as Bool?) != true
-                && $0.windowID.map(normal.contains) == true
+            guard $0.windowID.map(normal.contains) == true else { return false }
+            let a = $0.attributes([kAXSubroleAttribute, kAXMinimizedAttribute, "AXFullScreen"])
+            return a[0] as? String == kAXStandardWindowSubrole && a[1] as? Bool != true && a[2] as? Bool != true
         }
     return (windows, busy)
 }

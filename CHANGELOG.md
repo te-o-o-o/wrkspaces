@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- The version shows at the bottom of the grid, with **Check for updates**. When an update is out, a dot appears on the menu bar icon.
+
+### Changed
+
+- Everything is one click away: nine little numbered tiles next to the icons set the number of workspaces, and the line at the bottom of the grid holds the version and its update, open at login and Quit. A right click opens the same grid instead of a separate menu.
+- The pointer turns into a hand over the workspaces, the icons and the little tiles.
+- Switching workspaces, and picking an app with ⌃ held, wait less on an app busy loading a page.
+
 ## 0.3.0 (2026-12-01)
 
 ### Added

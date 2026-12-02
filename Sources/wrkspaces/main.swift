@@ -4,7 +4,7 @@ import ServiceManagement
 import WrkspacesCore
 
 final class App: NSObject, NSApplicationDelegate {
-    // Picked in the right-click menu; 6 until then.
+    // Picked under the grid; 6 until then.
     static var savedCount: Int {
         get { UserDefaults.standard.object(forKey: "workspaces") as? Int ?? 6 }
         set { UserDefaults.standard.set(newValue, forKey: "workspaces") }
@@ -37,6 +37,7 @@ final class App: NSObject, NSApplicationDelegate {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let switcher = Switcher()
     let updater = Updater()
+    let updateDot = Dot()
 
     var started = false
 
@@ -81,6 +82,12 @@ final class App: NSObject, NSApplicationDelegate {
             switcher.update(overview(refreshing: false), current: ws.current)
         }
         switcher.onReleaseOnApp = { [unowned self] pid in focusApp(pid) }
+        switcher.grid.onFooterAction = { [unowned self] in
+            if updater.available != nil { update() } else { updater.check() }
+        }
+        switcher.grid.onPickCount = { [unowned self] n in setWorkspaceCount(n) }
+        switcher.grid.onToggleLogin = { [unowned self] in toggleOpenAtLogin() }
+        switcher.grid.onQuit = { [unowned self] in quit() }
         registerHotKeys { [unowned self] id in
             // All nine digits stay registered: those past the workspace count do nothing, so
             // changing the count needs no re-registering.
@@ -179,7 +186,8 @@ final class App: NSObject, NSApplicationDelegate {
 
     /// ⌃ released on a selected app: its last used window on this workspace comes forward.
     func focusApp(_ pid: pid_t) {
-        refresh()
+        // No refresh: the ⌃N that showed the grid just read every window, and reading them again
+        // on release, through a browser busy loading a page, was the lag before the app came forward.
         if let id = byRecency(ws.windows(in: ws.current).filter({ elements[$0]?.pid == pid }), stacking: stackingOrder()).first {
             focusOrNothing(id)
         }
@@ -335,15 +343,49 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.target = self
         item.button?.action = #selector(statusItemClicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        updater.onChange = { [unowned self] in
+            updateStatusItem()
+            refreshFooter()
+        }
         updateStatusItem()
+        refreshFooter()
     }
 
     func updateStatusItem() {
         item.button?.image = mascot(IconStyle.saved, workspace: ws.current, of: ws.count)
         item.button?.title = started ? "\(ws.current)" : "!"
+        updateDot.removeFromSuperview()
+        guard updater.available != nil, let button = item.button,
+              let r = (button.cell as? NSButtonCell)?.imageRect(forBounds: button.bounds) else { return }
+        updateDot.frame = NSRect(x: r.maxX - 5, y: button.isFlipped ? r.minY : r.maxY - 7, width: 7, height: 7)
+        button.addSubview(updateDot)
     }
 
-    /// Left click toggles the grid under the icon, right click offers Quit.
+    /// The footer under the grid: the version, the one update action that fits, open at login.
+    func refreshFooter() {
+        let u = updater, grid = switcher.grid
+        grid.version = "wrkspaces v\(u.version)"
+        (grid.footerAction, grid.footerActionEnabled, grid.footerAmber) =
+            if let r = u.available {
+                u.installing ? ("Updating to \(r.version)…", false, true)
+                    : u.canReplace ? ("Update to \(r.version)", true, true) : ("\(r.version): move to Applications", false, true)
+            } else if u.requirement == nil {
+                ("local build, no updates", false, false)
+            } else if u.checking {
+                ("Checking…", false, false)
+            } else if u.failed {
+                ("Could not check, try again", true, false)
+            } else if u.checked {
+                ("Up to date", true, false)  // a click checks again
+            } else {
+                ("Check for updates", true, false)
+            }
+        // Login items need a real .app: hidden under `swift run`.
+        grid.openAtLogin = Bundle.main.bundleIdentifier == nil ? nil : SMAppService.mainApp.status == .enabled
+        grid.needsDisplay = true
+    }
+
+    /// Either click toggles the grid under the icon: everything else sits in its footer.
     @objc func statusItemClicked() {
         if !started {
             let menu = NSMenu()
@@ -357,38 +399,10 @@ final class App: NSObject, NSApplicationDelegate {
             item.menu = menu
             item.button?.performClick(nil)
             item.menu = nil
-        } else if NSApp.currentEvent?.type == .rightMouseUp {
-            switcher.hide()
-            let menu = NSMenu()
-            // Login items need a real .app: hidden under `swift run`.
-            if Bundle.main.bundleIdentifier != nil {
-                let login = menu.addItem(withTitle: "Open at Login", action: #selector(toggleOpenAtLogin), keyEquivalent: "")
-                login.target = self
-                login.state = SMAppService.mainApp.status == .enabled ? .on : .off
-            }
-            let count = NSMenu()
-            for k in 2...maxWorkspaces {
-                let entry = count.addItem(withTitle: "\(k)", action: #selector(setWorkspaceCount), keyEquivalent: "")
-                entry.target = self
-                entry.tag = k
-                entry.state = k == ws.count ? .on : .off
-            }
-            menu.addItem(withTitle: "Workspaces", action: nil, keyEquivalent: "").submenu = count
-            if let r = updater.available {
-                let title = updater.installing ? "Updating to \(r.version)…"
-                    : updater.canReplace ? "Update to \(r.version)" : "Move wrkspaces to Applications to update"
-                let ready = updater.canReplace && !updater.installing
-                menu.addItem(withTitle: title, action: ready ? #selector(update) : nil, keyEquivalent: "").target = self
-            }
-            menu.addItem(.separator())
-            menu.addItem(withTitle: "Quit wrkspaces", action: #selector(quit), keyEquivalent: "q").target = self
-            // Attach the menu just for this click, or every left click would open it too.
-            item.menu = menu
-            item.button?.performClick(nil)
-            item.menu = nil
         } else if switcher.isVisible {
             switcher.hide()
         } else if let anchor = item.button?.window?.frame {
+            refreshFooter()  // open at login may have changed in System Settings
             switcher.showBelow(anchor, overview(), current: ws.current)
         }
     }
@@ -411,20 +425,23 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     /// Fewer workspaces bring the windows of the dropped ones onto the new last one.
-    @objc func setWorkspaceCount(_ sender: NSMenuItem) {
+    func setWorkspaceCount(_ n: Int) {
+        guard n != ws.count else { return }
         refresh()
-        ws.setCount(sender.tag).forEach(unpark)
+        ws.setCount(n).forEach(unpark)
         App.savedCount = ws.count
         updateStatusItem()
+        if switcher.isVisible { switcher.refit(overview(refreshing: false), current: ws.current) }
     }
 
-    @objc func toggleOpenAtLogin() {
+    func toggleOpenAtLogin() {
         let service = SMAppService.mainApp
         do {
             if service.status == .enabled { try service.unregister() } else { try service.register() }
         } catch {
             NSLog("wrkspaces: open at login: \(error)")
         }
+        refreshFooter()
     }
 
     /// Apps of each workspace, one entry per app, in the workspace's fixed order.

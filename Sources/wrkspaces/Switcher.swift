@@ -1,4 +1,5 @@
 import AppKit
+import WrkspacesCore
 
 /// One app shown in a grid tile: its icon, and its pid to move it when dragged.
 struct AppIcon {
@@ -98,6 +99,14 @@ final class Switcher {
         panel.orderOut(nil)
     }
 
+    /// After the number of workspaces changed: new tiles, the panel grows or shrinks downwards.
+    func refit(_ apps: [[AppIcon]], current: Int) {
+        update(apps, current: current)
+        let top = panel.frame.maxY
+        resize(showsIcons: grid.showsIcons)
+        panel.setFrameOrigin(NSPoint(x: panel.frame.minX, y: top - panel.frame.height))
+    }
+
     private func resize(showsIcons: Bool) {
         grid.showsIcons = showsIcons
         panel.setContentSize(grid.size(showsIcons: showsIcons, showsShortcuts: GridView.showsShortcuts))
@@ -125,7 +134,8 @@ final class GridView: NSView {
     static let lineHeight: CGFloat = 18
     static let width = pad * 2 + tile.width * 3 + gap * 2
     // Vertical layout, top-down: tiles (3 per row, as many rows as workspaces need), then
-    // (from the menu bar icon only) icons, the shortcuts toggle and, when unfolded, the shortcut lines.
+    // (from the menu bar icon only) icons and the workspace count, the shortcuts toggle and, when unfolded, the shortcut
+    // lines, then the footer line, anchored to the bottom.
     var rows: CGFloat { CGFloat(max(1, (apps.count + 2) / 3)) }
     var tilesBottom: CGFloat { Self.pad + Self.tile.height * rows + Self.gap * (rows - 1) }
     var iconsTop: CGFloat { tilesBottom + Self.gap * 1.5 }
@@ -139,14 +149,12 @@ final class GridView: NSView {
         ("Hold ⌃", "Show this grid"),
         ("Drag an app", "Send it to that workspace"),
         ("…onto an app", "Reorder them"),
-        ("Right-click icon", "Workspaces, open at login, quit"),
     ] }
 
     func size(showsIcons: Bool, showsShortcuts: Bool) -> NSSize {
         let bottom = !showsIcons ? tilesBottom
-            : showsShortcuts ? linesTop + CGFloat(shortcuts.count) * Self.lineHeight
-            : toggleTop + Self.lineHeight
-        return NSSize(width: Self.width, height: bottom + Self.pad)
+            : (showsShortcuts ? linesTop + CGFloat(shortcuts.count) * Self.lineHeight : toggleTop + Self.lineHeight) + Self.footerHeight
+        return NSSize(width: Self.width, height: bottom + (showsIcons ? Self.footerBottom : Self.pad))
     }
 
     static var showsShortcuts: Bool {
@@ -160,6 +168,16 @@ final class GridView: NSView {
     var showsIcons = false
     var onPick: ((Int) -> Void)?
     var onPickIcon: ((IconStyle) -> Void)?
+    // The footer line: "wrkspaces v0.3.0 · <update action>" on the left, "✓ Open at Login" and "Quit" on the right.
+    var version = ""
+    var footerAction = ""  // "Check for updates", "Update to 0.3.1", "Checking…"
+    var footerActionEnabled = false
+    var footerAmber = false  // an update is out
+    var onFooterAction: (() -> Void)?
+    var openAtLogin: Bool?  // nil: not a real .app, the link is not shown
+    var onToggleLogin: (() -> Void)?
+    var onPickCount: ((Int) -> Void)?
+    var onQuit: (() -> Void)?
     var onMoveApp: ((pid_t, Int, Int) -> Void)?  // pid, from, to
     var onReorderApp: ((pid_t, pid_t?, Int) -> Void)?  // pid, the app it now goes before (nil: last), workspace
     private var press: (tile: Int, app: Int?)?  // where the mouse went down in the tiles
@@ -190,12 +208,15 @@ final class GridView: NSView {
         needsDisplay = true
     }
 
-    /// An open hand over an app icon says it can be dragged, a closed one while it is.
+    /// An open hand over an app icon says it can be dragged, a closed one while it is; a pointing
+    /// one over what a click picks.
     private func updateCursor() {
         if dragAt != nil {
             NSCursor.closedHand.set()
         } else if let p = hover, let i = tile(at: p), apps[i].prefix(Self.appsPerTile).indices.contains(where: { appRect(i, $0).contains(p) }) {
             NSCursor.openHand.set()
+        } else if let p = hover, tile(at: p) != nil || showsIcons && links.contains(where: { $0.contains(p) }) {
+            NSCursor.pointingHand.set()
         } else {
             NSCursor.arrow.set()
         }
@@ -218,6 +239,14 @@ final class GridView: NSView {
         }
         guard showsIcons else { return }
         if let style = IconStyle.allCases.first(where: { iconRect($0).contains(p) }) { onPickIcon?(style) }
+        // Return: the new count moves everything below the tiles, `p` no longer means the same.
+        if let k = (1...maxWorkspaces).first(where: { countHit($0).contains(p) }) {
+            onPickCount?(max(k, 2))
+            return
+        }
+        if footerActionEnabled, actionRect.contains(p) { onFooterAction?() }
+        if loginRect.contains(p) { onToggleLogin?() }
+        if quitRect.contains(p) { onQuit?() }
         if toggleRect.contains(p) {
             Self.showsShortcuts.toggle()
             // Grow or shrink downwards: the panel hangs from the menu bar.
@@ -276,14 +305,43 @@ final class GridView: NSView {
         return NSRect(x: x, y: r.maxY - 10 - 2 * side - 4 + CGFloat(k / 4) * step, width: side, height: side)
     }
 
+    static let footerHeight: CGFloat = 30  // the separator and one line
+    static let footerBottom: CGFloat = 7  // as much under the text as between it and the separator
+    static let small = NSFont.systemFont(ofSize: 12)
+    var footerTop: CGFloat { bounds.height - Self.footerBottom - Self.lineHeight }
+    func textWidth(_ s: String) -> CGFloat { (s as NSString).size(withAttributes: [.font: Self.small]).width }
+    var versionRect: NSRect { NSRect(x: Self.pad + 4, y: footerTop, width: textWidth(version + "  ·  "), height: Self.lineHeight) }
+    var actionRect: NSRect { NSRect(x: versionRect.maxX, y: footerTop, width: textWidth(footerAction), height: Self.lineHeight) }
+    var quitRect: NSRect {
+        let w = textWidth("Quit")
+        return NSRect(x: bounds.width - Self.pad - 4 - w, y: footerTop, width: w, height: Self.lineHeight)
+    }
+    var loginLabel: String { openAtLogin.map { $0 ? "✓ Open at Login" : "Open at Login" } ?? "" }
+    var loginRect: NSRect {
+        let w = textWidth(loginLabel)
+        return NSRect(x: quitRect.minX - 20 - w, y: footerTop, width: w, height: Self.lineHeight)
+    }
+    var links: [NSRect] {
+        [quitRect, loginRect] + (footerActionEnabled ? [actionRect] : []) + IconStyle.allCases.map(iconRect) + (1...maxWorkspaces).map(countHit)
+    }
+
     var toggleRect: NSRect { NSRect(x: Self.pad, y: toggleTop, width: bounds.width - Self.pad * 2, height: Self.lineHeight) }
 
     func iconRect(_ style: IconStyle) -> NSRect {
         let (box, gap) = (Self.iconBox, Self.gap)
         let k = CGFloat(IconStyle.allCases.firstIndex(of: style)!)
-        let row = CGFloat(IconStyle.allCases.count) * (box + gap) - gap
-        return NSRect(x: bounds.midX - row / 2 + k * (box + gap), y: iconsTop, width: box, height: box)
+        return NSRect(x: Self.pad + k * (box + gap), y: iconsTop, width: box, height: box)
     }
+
+    /// How many workspaces: nine little numbered tiles on the icons' line, filled up to the count.
+    func countRect(_ k: Int) -> NSRect {
+        let side: CGFloat = 16
+        return NSRect(x: bounds.width - Self.pad - CGFloat(maxWorkspaces - k + 1) * (side + 4) + 4, y: iconsTop + (Self.iconBox - side) / 2,
+                      width: side, height: side)
+    }
+
+    /// Easier to aim at: as tall as the icons, with no dead gap between tiles.
+    func countHit(_ k: Int) -> NSRect { countRect(k).insetBy(dx: -2, dy: -8) }
 
     func tileRect(_ i: Int) -> NSRect {
         let (tile, gap, pad) = (Self.tile, Self.gap, Self.pad)
@@ -366,7 +424,28 @@ final class GridView: NSView {
             }
             tinted.draw(in: r.insetBy(dx: 7, dy: 7), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
-        let small = NSFont.systemFont(ofSize: 12)
+        for k in 1...maxWorkspaces {
+            let box = NSBezierPath(roundedRect: countRect(k), xRadius: 4, yRadius: 4)
+            (k <= apps.count ? NSColor.controlAccentColor.withAlphaComponent(isHovered(countHit(k)) ? 0.9 : 0.6)
+                : NSColor.labelColor.withAlphaComponent(isHovered(countHit(k)) ? 0.16 : 0.06)).setFill()
+            box.fill()
+            let digit = "\(k)" as NSString
+            let style: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
+                                                        .foregroundColor: k <= apps.count ? NSColor.labelColor : NSColor.secondaryLabelColor]
+            let size = digit.size(withAttributes: style), r = countRect(k)
+            digit.draw(at: NSPoint(x: r.midX - size.width / 2, y: r.midY - size.height / 2), withAttributes: style)
+        }
+        let small = Self.small
+        NSColor.separatorColor.setFill()
+        NSRect(x: Self.pad, y: footerTop - 8, width: bounds.width - Self.pad * 2, height: 1).fill()
+        (version + "  ·  " as NSString).draw(at: versionRect.origin, withAttributes: [.font: small, .foregroundColor: NSColor.secondaryLabelColor])
+        let actionColor: NSColor = footerAmber ? updateAmber
+            : !footerActionEnabled ? .tertiaryLabelColor : isHovered(actionRect) ? .labelColor : .secondaryLabelColor
+        (footerAction as NSString).draw(at: actionRect.origin, withAttributes: [.font: footerAmber ? NSFont.systemFont(ofSize: 12, weight: .semibold) : small,
+                                                                               .foregroundColor: actionColor])
+        for (text, r) in [(loginLabel, loginRect), ("Quit", quitRect)] {
+            (text as NSString).draw(at: r.origin, withAttributes: [.font: small, .foregroundColor: isHovered(r) ? NSColor.labelColor : NSColor.secondaryLabelColor])
+        }
         ((Self.showsShortcuts ? "▾  Shortcuts" : "▸  Shortcuts") as NSString).draw(
             at: NSPoint(x: toggleRect.minX + 4, y: toggleRect.minY + 1),
             withAttributes: [.font: small, .foregroundColor: NSColor.secondaryLabelColor])

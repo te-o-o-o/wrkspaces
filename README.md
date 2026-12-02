@@ -9,13 +9,13 @@
 
 ## Features
 
-- **Instant switch**: six workspaces, up to nine from the right-click menu, no sliding animation, no SIP to disable.
+- **Instant switch**: six workspaces, up to nine with the little numbered tiles under the grid, no sliding animation, no SIP to disable.
 - **Shortcuts you already know**: the same ones as macOS's own Spaces.
 - **Follows you**: Cmd-Tab or the Dock onto a window on another workspace takes you there.
 - **Nothing lost**: quitting, Ctrl-C or a crash puts every window back on screen.
 - **Your setup survives relaunches**: each window goes back to its workspace, and each app to its place in the grid, after wrkspaces or the app restarts, even a browser with one window on 1 and another on 3. Launching an app whose window lives elsewhere takes you there.
 - **Almost no config**: one menu bar item with the current workspace number and a little icon: a window with eyes, a blob, a flower whose highlighted petal is the workspace, or a ring. Pick it under the grid the icon opens.
-- **See where everything is**: click the icon for a grid of the workspaces with their apps (up to eight per workspace), click one to go there. Keep `⌃` held after `⌃N` and the same grid shows up, like Cmd-Tab. Drag an app onto another workspace to send its windows there, or onto another app of its own to reorder them. A foldable list under the grid recalls every shortcut. Right-click the icon to pick how many workspaces, or to quit.
+- **See where everything is**: click the icon for a grid of the workspaces with their apps (up to eight per workspace), click one to go there. Keep `⌃` held after `⌃N` and the same grid shows up, like Cmd-Tab. Drag an app onto another workspace to send its windows there, or onto another app of its own to reorder them. A foldable list under the grid recalls every shortcut, and one line at the bottom holds the rest: the version and its update, open at login, Quit. A right click opens the same grid.
 
 ## Install
 
@@ -32,7 +32,7 @@ cp -R .build/wrkspaces.app /Applications/
 open /Applications/wrkspaces.app
 ```
 
-On first launch macOS asks for Accessibility access: grant it and the app starts on its own. Right-click the icon and pick **Open at Login** to start it with your session.
+On first launch macOS asks for Accessibility access: grant it and the app starts on its own. Click the icon, then **Open at Login** at the bottom of the grid, to start it with your session.
 
 Releases are all signed with the same key, so an update keeps the Accessibility grant. Coming from 0.1.9 or earlier, or after building it yourself (`./bundle.sh` signs ad hoc), macOS no longer recognises the app: remove it from the Accessibility list (or run `tccutil reset Accessibility io.github.te-o-o-o.wrkspaces`) and grant it again.
 
@@ -50,7 +50,7 @@ If macOS's own "Switch to Desktop N" shortcuts are on, turn them off: System Set
 
 **Not yet**: one set of workspaces for all screens, no per-screen workspaces.
 
-**Updates**: when a new version is out, the right-click menu offers **Update to X.Y.Z**. One click downloads it, checks it is signed with the same key, and relaunches it: no Gatekeeper dialog, Accessibility access kept. A copy built with `./bundle.sh` never updates itself.
+**Updates**: wrkspaces checks once a day; click **Check for updates** next to the version at the bottom of the grid to check now. When a new version is out, a dot appears on the menu bar icon and the grid offers **Update to X.Y.Z**. One click downloads it, checks it is signed with the same key, and relaunches it: no Gatekeeper dialog, Accessibility access kept. A copy built with `./bundle.sh` never updates itself.
 
 ## Development
 

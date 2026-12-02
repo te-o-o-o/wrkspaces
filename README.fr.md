@@ -9,13 +9,13 @@
 
 ## Fonctionnalités
 
-- **Changement instantané** : six bureaux, jusqu'à neuf depuis le clic droit, aucune animation, pas de SIP à désactiver.
+- **Changement instantané** : six bureaux, jusqu'à neuf avec les petites cases numérotées sous la grille, aucune animation, pas de SIP à désactiver.
 - **Raccourcis déjà connus** : les mêmes que les Spaces de macOS.
 - **Vous suit** : Cmd-Tab ou le Dock vers une fenêtre d'un autre bureau vous y emmène.
 - **Rien de perdu** : quitter, Ctrl-C ou un plantage remet chaque fenêtre à l'écran.
 - **Votre disposition survit aux relances** : chaque fenêtre retrouve son bureau, et chaque app sa place dans la grille, après une relance de wrkspaces ou de l'app, même un navigateur avec une fenêtre sur le 1 et une autre sur le 3. Lancer une app dont la fenêtre vit ailleurs vous y emmène.
 - **Presque aucune config** : une icône dans la barre de menus avec le numéro du bureau courant et un petit dessin : une fenêtre avec des yeux, un blob, une fleur dont la pétale en surbrillance est le bureau, ou un anneau. Il se choisit sous la grille que l'icône ouvre.
-- **Voir où est tout** : un clic sur l'icône ouvre une grille des bureaux avec leurs apps (jusqu'à huit par bureau), un clic sur un bureau vous y emmène. Gardez `⌃` enfoncé après `⌃N` et la même grille apparaît, comme Cmd-Tab. Glissez une app sur un autre bureau pour y envoyer ses fenêtres, ou sur une autre app du même bureau pour les réordonner. Une liste dépliable sous la grille rappelle tous les raccourcis. Clic droit sur l'icône pour choisir le nombre de bureaux, ou pour quitter.
+- **Voir où est tout** : un clic sur l'icône ouvre une grille des bureaux avec leurs apps (jusqu'à huit par bureau), un clic sur un bureau vous y emmène. Gardez `⌃` enfoncé après `⌃N` et la même grille apparaît, comme Cmd-Tab. Glissez une app sur un autre bureau pour y envoyer ses fenêtres, ou sur une autre app du même bureau pour les réordonner. Une liste dépliable sous la grille rappelle tous les raccourcis, et une ligne tout en bas réunit le reste : la version et sa mise à jour, l'ouverture avec la session, Quitter. Un clic droit ouvre la même grille.
 
 ## Installation
 
@@ -32,7 +32,7 @@ cp -R .build/wrkspaces.app /Applications/
 open /Applications/wrkspaces.app
 ```
 
-Au premier lancement, macOS demande l'accès Accessibilité : accordez-le et l'app démarre d'elle-même. Clic droit sur l'icône puis **Open at Login** pour la lancer avec la session.
+Au premier lancement, macOS demande l'accès Accessibilité : accordez-le et l'app démarre d'elle-même. Un clic sur l'icône, puis sur **Open at Login** en bas de la grille, pour la lancer avec la session.
 
 Les releases sont toutes signées avec la même clé : une mise à jour garde l'accès Accessibilité. En venant de la 0.1.9 ou d'avant, ou après une compilation maison (`./bundle.sh` signe ad hoc), macOS ne reconnaît plus l'app : retirez-la de la liste Accessibilité (ou lancez `tccutil reset Accessibility io.github.te-o-o-o.wrkspaces`) et accordez l'accès à nouveau.
 
@@ -50,7 +50,7 @@ Si les raccourcis natifs « Passer au bureau N » sont activés, désactivez-les
 
 **Pas encore** : un seul jeu de bureaux pour tous les écrans, pas de bureaux par écran.
 
-**Mises à jour** : quand une nouvelle version sort, le menu du clic droit propose **Update to X.Y.Z**. Un clic la télécharge, vérifie qu'elle est signée avec la même clé et la relance : pas de boîte Gatekeeper, l'accès Accessibilité est gardé. Une copie compilée avec `./bundle.sh` ne se met jamais à jour.
+**Mises à jour** : wrkspaces vérifie une fois par jour ; cliquez sur **Check for updates** à côté de la version, en bas de la grille, pour vérifier tout de suite. Quand une nouvelle version sort, un point apparaît sur l'icône de la barre des menus et la grille propose **Update to X.Y.Z**. Un clic la télécharge, vérifie qu'elle est signée avec la même clé et la relance : pas de boîte Gatekeeper, l'accès Accessibilité est gardé. Une copie compilée avec `./bundle.sh` ne se met jamais à jour.
 
 ## Développement
 
