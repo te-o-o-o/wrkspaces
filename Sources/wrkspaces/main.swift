@@ -230,11 +230,15 @@ final class App: NSObject, NSApplicationDelegate {
         // current one at the fallback position. So one AX did not list is kept while the window
         // server still has it, unless AX says it was minimized or went full screen. An app that
         // just timed out is not asked: two more reads per window, 0.25 s each, made switches crawl.
+        // A closed window its app keeps for later (Amphetamine's settings) is still listed too,
+        // but off screen, where a parked one never is, and its element is dead.
         let read = Set(found.map(\.0))
+        lazy var onScreen = Set(stackingOrder())
         found += elements.filter { id, w in
             !read.contains(id) && listed.contains(id)
                 && (busy.contains(w.pid)
-                    || (w.get(kAXMinimizedAttribute) as Bool?) != true && (w.get("AXFullScreen") as Bool?) != true)
+                    || (w.get(kAXMinimizedAttribute) as Bool?) != true && (w.get("AXFullScreen") as Bool?) != true
+                        && (!w.isDead || onScreen.contains(id)))
         }.map { ($0.key, $0.value) }
         let alive = Set(found.map(\.0))
         // Windows gone because their app quit: remembered, with the workspace they had just now,
