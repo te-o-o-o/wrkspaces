@@ -13,6 +13,9 @@ final class Updater {
     /// The newer release, once a check found one.
     private(set) var available: Release?
     private(set) var installing = false
+    private(set) var checking = false
+    private(set) var failed = false  // the last check got no release back
+    private(set) var checked = false  // a check got an answer: up to date unless `available`
     var onChange: () -> Void = {}
 
     let bundle = Bundle.main.bundleURL
@@ -41,14 +44,21 @@ final class Updater {
         Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in self?.check() }
     }
 
-    /// Quiet: offline, rate-limited or no newer version, nothing shows and the next check is tomorrow.
+    /// Quiet: offline or rate-limited, only the line under the grid says it could not check;
+    /// the next automatic check is tomorrow, or a click on that line.
     func check() {
+        guard requirement != nil, !checking else { return }
+        checking = true
+        onChange()
         var request = URLRequest(url: Self.latest)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         URLSession.shared.dataTask(with: request) { data, _, _ in
-            guard let data, let r = parseRelease(data, asset: Self.asset), isNewer(r.version, than: self.version) else { return }
+            let r = data.flatMap { parseRelease($0, asset: Self.asset) }
             DispatchQueue.main.async {
-                self.available = r
+                self.checking = false
+                self.failed = r == nil
+                self.checked = r != nil
+                if let r, isNewer(r.version, than: self.version) { self.available = r }
                 self.onChange()
             }
         }.resume()

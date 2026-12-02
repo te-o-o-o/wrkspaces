@@ -1,7 +1,7 @@
 import AppKit
 import WrkspacesCore
 
-/// Menu bar icons, picked from the right-click menu. All are template images, so macOS
+/// Menu bar icons, picked under the grid. All are template images, so macOS
 /// tints them for light and dark menu bars like its own icons, and none is animated.
 enum IconStyle: String, CaseIterable {
     case window, blob, flower, ring
@@ -90,5 +90,16 @@ private func drawRing(_ n: Int, of count: Int) {
         p.lineWidth = i < n ? 3 : 1
         p.lineCapStyle = .round
         p.stroke()
+    }
+}
+
+let updateAmber = NSColor(srgbRed: 0.96, green: 0.65, blue: 0.14, alpha: 1)  // #F5A524: seen, without alarming
+
+/// The dot on the menu bar icon while an update is out. A subview, not drawn into the mascot,
+/// which stays a template image that macOS tints for the menu bar.
+final class Dot: NSView {
+    override func draw(_: NSRect) {
+        updateAmber.setFill()
+        NSBezierPath(ovalIn: bounds).fill()
     }
 }

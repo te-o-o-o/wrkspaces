@@ -7,7 +7,7 @@
 - The grid orders apps by the window server's stacking (`CGWindowListCopyWindowInfo`, on-screen only): parked windows stay on screen by a pixel, so they keep their rank, and within a workspace the first is the last used. No permission needed for window numbers.
 - Empty workspace: wrkspaces takes the focus itself (it has no window, so keystrokes go nowhere). Finder was rejected: its windows parked elsewhere would trigger the follow-on-activation.
 - Open at Login through `SMAppService.mainApp`, off by default, only offered when running as a .app.
-- The icon opens the grid rather than a menu: lighter to read. Quit sits on right-click, the usual place for menu bar apps.
+- The icon opens the grid rather than a menu: lighter to read. The rest (version and update, open at login, Quit) is one thin line under it: a full native menu (grid, pickers, sections) was built and dropped as too cluttered.
 - Testing clicks: the status item moves with the frontmost app's menus, so read its position before clicking (`position of menu bar item 1 of menu bar 1`).
 - Switcher shown 0.15 s after ⌃N if ⌃ is still held, like Cmd-Tab: `⌃` alone is too common (Ctrl-C, Ctrl-click) to trigger anything.
 - Testing it with System Events: `key code … using control down` releases ⌃ at the end; use `key down control` then a bare `key code`.
@@ -17,7 +17,7 @@
 - AX messaging timeout lowered to 0.25 s so a hung app cannot freeze a switch.
 
 - Places survive relaunches. Window ids change when an app restarts, so a window is recognised by its id (only wrkspaces restarted), else, during the app's first 60 s, by its title, then its frame (within 2 px), then any memo of the app if it has no other window yet. Each memo is claimed once. Outside those 60 s a ⌘N window is never sent away, even with a remembered title. Saved in the defaults (`places`, `order`) on quit and every 30 s. The grid order is now keyed by bundle id and no longer forgotten when an app quits. Two windows of one app with the same title and frame may swap workspaces.
-- Updates: a click in the right-click menu, no Sparkle. The release key (macseal-builder) is the trust: the zip must satisfy the installed app's designated requirement (`codesign --verify -R`). Downloaded by `URLSession` and unpacked by `ditto`, it carries no quarantine, so no Gatekeeper dialog (checked by hand with curl + ditto, 0.1.9 → 0.1.10, macOS 27.2.1). Off for ad-hoc builds: their requirement is a cdhash no release satisfies. A detached `sh` swaps the bundles after `quit()`, keeping the old one until the copy succeeds.
+- Updates: a click under the grid, no Sparkle. The release key (macseal-builder) is the trust: the zip must satisfy the installed app's designated requirement (`codesign --verify -R`). Downloaded by `URLSession` and unpacked by `ditto`, it carries no quarantine, so no Gatekeeper dialog (checked by hand with curl + ditto, 0.1.9 → 0.1.10, macOS 27.2.1). Off for ad-hoc builds: their requirement is a cdhash no release satisfies. A detached `sh` swaps the bundles after `quit()`, keeping the old one until the copy succeeds.
 
 ## Not handled yet
 
