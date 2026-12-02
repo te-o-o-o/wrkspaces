@@ -37,7 +37,9 @@ final class App: NSObject, NSApplicationDelegate {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let switcher = Switcher()
     let updater = Updater()
-    let updateDot = Dot()
+    // On the menu bar icon while an update is out. A subview, not drawn into the mascot, which
+    // stays a template image that macOS tints for the menu bar.
+    let updateDot = NSView()
 
     var started = false
 
@@ -347,6 +349,9 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.target = self
         item.button?.action = #selector(statusItemClicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        updateDot.wantsLayer = true
+        updateDot.layer?.backgroundColor = updateAmber.cgColor
+        updateDot.layer?.cornerRadius = 3.5
         updater.onChange = { [unowned self] in
             updateStatusItem()
             refreshFooter()
@@ -377,10 +382,8 @@ final class App: NSObject, NSApplicationDelegate {
                 ("local build, no updates", false, false)
             } else if u.checking {
                 ("Checking…", false, false)
-            } else if u.failed {
-                ("Could not check, try again", true, false)
-            } else if u.checked {
-                ("Up to date", true, false)  // a click checks again
+            } else if let worked = u.lastCheckWorked {
+                (worked ? "Up to date" : "Could not check, try again", true, false)  // a click checks again
             } else {
                 ("Check for updates", true, false)
             }

@@ -24,7 +24,6 @@ final class Switcher {
     var isVisible: Bool { panel.isVisible }
 
     init() {
-        grid.autoresizingMask = [.width, .height]
         panel = NSPanel(contentRect: grid.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.level = .popUpMenu
         panel.isOpaque = false
@@ -35,28 +34,17 @@ final class Switcher {
         let cid = _CGSDefaultConnection()
         _ = CGSSetConnectionProperty(cid, cid, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        // The HUD material is dark whatever the system theme: keep the text light on it.
+        // The grid is dark whatever the system theme: keep the text light on it.
         panel.appearance = NSAppearance(named: .darkAqua)
-        let blur = NSVisualEffectView(frame: grid.frame)
-        blur.material = .hudWindow
-        blur.state = .active
-        // A stretchable mask, so the corners stay round when the icon row grows the panel.
-        let mask = NSImage(size: NSSize(width: 37, height: 37), flipped: false) { r in
-            NSBezierPath(roundedRect: r, xRadius: 18, yRadius: 18).fill()
-            return true
-        }
-        mask.capInsets = NSEdgeInsets(top: 18, left: 18, bottom: 18, right: 18)
-        mask.resizingMode = .stretch
-        blur.maskImage = mask
-        blur.addSubview(grid)
-        panel.contentView = blur
+        panel.contentView = grid
     }
 
     /// Centered, gone when ⌃ is released; while ⌃ stays held, click or drag like in `showBelow`.
     func showWhileControlHeld(_ apps: [[AppIcon]], current: Int) {
         update(apps, current: current)
         guard !panel.isVisible else { return }
-        resize(showsIcons: false)
+        grid.showsIcons = false
+        grid.fit()
         if let screen = NSScreen.main {
             panel.setFrameOrigin(NSPoint(x: screen.frame.midX - panel.frame.width / 2, y: screen.frame.midY - panel.frame.height / 2))
         }
@@ -74,7 +62,8 @@ final class Switcher {
     /// to go there, an icon to use it, anywhere else to close.
     func showBelow(_ anchor: NSRect, _ apps: [[AppIcon]], current: Int) {
         update(apps, current: current)
-        resize(showsIcons: true)
+        grid.showsIcons = true
+        grid.fit()
         var x = anchor.midX - panel.frame.width / 2
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(anchor.origin) }) {
             x = min(max(x, screen.visibleFrame.minX + 8), screen.visibleFrame.maxX - panel.frame.width - 8)
@@ -102,14 +91,7 @@ final class Switcher {
     /// After the number of workspaces changed: new tiles, the panel grows or shrinks downwards.
     func refit(_ apps: [[AppIcon]], current: Int) {
         update(apps, current: current)
-        let top = panel.frame.maxY
-        resize(showsIcons: grid.showsIcons)
-        panel.setFrameOrigin(NSPoint(x: panel.frame.minX, y: top - panel.frame.height))
-    }
-
-    private func resize(showsIcons: Bool) {
-        grid.showsIcons = showsIcons
-        panel.setContentSize(grid.size(showsIcons: showsIcons, showsShortcuts: GridView.showsShortcuts))
+        grid.fit()
     }
 
     /// Draws now rather than on the next pass, so the new tile lights up before the windows move.
@@ -139,7 +121,7 @@ final class GridView: NSView {
     var rows: CGFloat { CGFloat(max(1, (apps.count + 2) / 3)) }
     var tilesBottom: CGFloat { Self.pad + Self.tile.height * rows + Self.gap * (rows - 1) }
     var iconsTop: CGFloat { tilesBottom + Self.gap * 1.5 }
-    var toggleTop: CGFloat { iconsTop + Self.iconBox + 8 }
+    var toggleTop: CGFloat { iconsTop + Self.iconBox + 44 }
     var linesTop: CGFloat { toggleTop + Self.lineHeight + 4 }
     var shortcuts: [(String, String)] { [
         ("⌃1 … ⌃\(apps.count)", "Go to workspace"),
@@ -151,10 +133,12 @@ final class GridView: NSView {
         ("…onto an app", "Reorder them"),
     ] }
 
-    func size(showsIcons: Bool, showsShortcuts: Bool) -> NSSize {
-        let bottom = !showsIcons ? tilesBottom
-            : (showsShortcuts ? linesTop + CGFloat(shortcuts.count) * Self.lineHeight : toggleTop + Self.lineHeight) + Self.footerHeight
-        return NSSize(width: Self.width, height: bottom + (showsIcons ? Self.footerBottom : Self.pad))
+    /// Sizes the panel to what the grid shows. Its top stays put: the panel hangs from the menu bar.
+    func fit() {
+        guard let w = window else { return }
+        let bottom = !showsIcons ? tilesBottom + Self.pad
+            : (Self.showsShortcuts ? linesTop + CGFloat(shortcuts.count) * Self.lineHeight : toggleTop + Self.lineHeight) + Self.footerHeight + Self.footerBottom
+        w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - bottom, width: Self.width, height: bottom), display: true)
     }
 
     static var showsShortcuts: Bool {
@@ -249,11 +233,7 @@ final class GridView: NSView {
         if quitRect.contains(p) { onQuit?() }
         if toggleRect.contains(p) {
             Self.showsShortcuts.toggle()
-            // Grow or shrink downwards: the panel hangs from the menu bar.
-            if let w = window {
-                let size = size(showsIcons: true, showsShortcuts: Self.showsShortcuts)
-                w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - size.height, width: size.width, height: size.height), display: true)
-            }
+            fit()
             needsDisplay = true
         }
     }
@@ -349,22 +329,31 @@ final class GridView: NSView {
                       width: tile.width, height: tile.height)
     }
 
+    private func idleFill(_ hit: NSRect) -> NSColor { .labelColor.withAlphaComponent(isHovered(hit) ? 0.16 : 0.06) }
+
+    /// A workspace or icon tile: tinted and outlined when current, lighter under the cursor.
+    @discardableResult
+    private func drawBox(_ r: NSRect, radius: CGFloat, isCurrent: Bool, outline: CGFloat) -> NSBezierPath {
+        let box = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
+        (isCurrent ? NSColor.controlAccentColor.withAlphaComponent(0.3) : idleFill(r)).setFill()
+        box.fill()
+        if isCurrent {
+            NSColor.controlAccentColor.setStroke()
+            box.lineWidth = outline
+            box.stroke()
+        }
+        return box
+    }
+
     override func draw(_: NSRect) {
-        // Opaque: the blur turns light grey over a bright wallpaper or a white page and the
+        // Opaque: a blur turns light grey over a bright wallpaper or a white page and the
         // numbers fade. A solid dark grey reads the same whatever is behind.
         NSColor(white: 0.2, alpha: 1).setFill()
         NSBezierPath(roundedRect: bounds, xRadius: 18, yRadius: 18).fill()
         for (i, icons) in apps.enumerated() {
             let r = tileRect(i)
-            let box = NSBezierPath(roundedRect: r, xRadius: 10, yRadius: 10)
             let isCurrent = i + 1 == current
-            (isCurrent ? NSColor.controlAccentColor.withAlphaComponent(0.3) : NSColor.labelColor.withAlphaComponent(isHovered(r) ? 0.16 : 0.06)).setFill()
-            box.fill()
-            if isCurrent {
-                NSColor.controlAccentColor.setStroke()
-                box.lineWidth = 2
-                box.stroke()
-            }
+            let box = drawBox(r, radius: 10, isCurrent: isCurrent, outline: 2)
             ("\(i + 1)" as NSString).draw(at: NSPoint(x: r.minX + 9, y: r.minY + 6), withAttributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .semibold),
                 .foregroundColor: NSColor.labelColor,
@@ -405,15 +394,7 @@ final class GridView: NSView {
         guard showsIcons else { return }
         for style in IconStyle.allCases {
             let r = iconRect(style)
-            let box = NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8)
-            let isCurrent = style == IconStyle.saved
-            (isCurrent ? NSColor.controlAccentColor.withAlphaComponent(0.3) : NSColor.labelColor.withAlphaComponent(isHovered(r) ? 0.16 : 0.06)).setFill()
-            box.fill()
-            if isCurrent {
-                NSColor.controlAccentColor.setStroke()
-                box.lineWidth = 1.5
-                box.stroke()
-            }
+            drawBox(r, radius: 8, isCurrent: style == IconStyle.saved, outline: 1.5)
             // Template images draw black outside the menu bar: tint them like text.
             let icon = mascot(style, workspace: current, of: apps.count)
             let tinted = NSImage(size: icon.size, flipped: false) { rr in
@@ -426,8 +407,7 @@ final class GridView: NSView {
         }
         for k in 1...maxWorkspaces {
             let box = NSBezierPath(roundedRect: countRect(k), xRadius: 4, yRadius: 4)
-            (k <= apps.count ? NSColor.controlAccentColor.withAlphaComponent(isHovered(countHit(k)) ? 0.9 : 0.6)
-                : NSColor.labelColor.withAlphaComponent(isHovered(countHit(k)) ? 0.16 : 0.06)).setFill()
+            (k <= apps.count ? NSColor.controlAccentColor.withAlphaComponent(isHovered(countHit(k)) ? 0.9 : 0.6) : idleFill(countHit(k))).setFill()
             box.fill()
             let digit = "\(k)" as NSString
             let style: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),

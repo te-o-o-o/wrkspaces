@@ -1,7 +1,7 @@
 <h1 align="center">wrkspaces</h1>
 <p align="center">Virtual desktops for macOS. No tiling, no animation, nothing to learn.</p>
 <p align="center"><sub>v0.4.0 · Swift · macOS · MIT</sub></p>
-<p align="center"><a href="#features">Features</a> · <a href="#install">Install</a> · <a href="#usage">Usage</a> · <a href="#development">Development</a> · <a href="README.fr.md">Français</a></p>
+<p align="center"><a href="#features">Features</a> · <a href="#install">Install</a> · <a href="#usage">Usage</a> · <a href="#development">Development</a></p>
 
 <p align="center">
   <img src="docs/menubar.jpg" width="560" alt="The wrkspaces icon in the macOS menu bar, its grid open below: nine workspaces with the icons of their apps, the icon picker and the list of shortcuts">
