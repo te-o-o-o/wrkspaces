@@ -33,6 +33,13 @@ extension AXUIElement {
         return AXValueGetValue(v, .cgSize, &s) ? s : nil
     }
 
+    /// The app no longer knows this element. Not proof the window is gone: the app may have
+    /// handed out a new one.
+    var isDead: Bool {
+        var v: CFTypeRef?
+        return AXUIElementCopyAttributeValue(self, kAXMinimizedAttribute as CFString, &v) == .invalidUIElement
+    }
+
     var title: String { self.get(kAXTitleAttribute) ?? "" }  // a bare get( reads as the getter keyword
 
     func setPosition(_ p: CGPoint) {

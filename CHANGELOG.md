@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A window closed in an app that keeps it for later (Amphetamine's settings) no longer stays in the grid.
+
 ## 0.4.0 (2026-12-02)
 
 ### Added
