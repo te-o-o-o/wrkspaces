@@ -333,7 +333,7 @@ final class GridView: NSView {
         return NSRect(x: Self.pad + k * (box + gap), y: iconsTop, width: box, height: box)
     }
 
-    /// How many workspaces: nine little tiles on the icons' line, filled up to the count.
+    /// How many workspaces: nine little numbered tiles on the icons' line, filled up to the count.
     func countRect(_ k: Int) -> NSRect {
         let side: CGFloat = 16
         return NSRect(x: bounds.width - Self.pad - CGFloat(maxWorkspaces - k + 1) * (side + 4) + 4, y: iconsTop + (Self.iconBox - side) / 2,
@@ -429,6 +429,11 @@ final class GridView: NSView {
             (k <= apps.count ? NSColor.controlAccentColor.withAlphaComponent(isHovered(countHit(k)) ? 0.9 : 0.6)
                 : NSColor.labelColor.withAlphaComponent(isHovered(countHit(k)) ? 0.16 : 0.06)).setFill()
             box.fill()
+            let digit = "\(k)" as NSString
+            let style: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium),
+                                                        .foregroundColor: k <= apps.count ? NSColor.labelColor : NSColor.secondaryLabelColor]
+            let size = digit.size(withAttributes: style), r = countRect(k)
+            digit.draw(at: NSPoint(x: r.midX - size.width / 2, y: r.midY - size.height / 2), withAttributes: style)
         }
         let small = Self.small
         NSColor.separatorColor.setFill()

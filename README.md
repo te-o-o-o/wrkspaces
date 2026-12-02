@@ -9,7 +9,7 @@
 
 ## Features
 
-- **Instant switch**: six workspaces, up to nine with the little tiles under the grid, no sliding animation, no SIP to disable.
+- **Instant switch**: six workspaces, up to nine with the little numbered tiles under the grid, no sliding animation, no SIP to disable.
 - **Shortcuts you already know**: the same ones as macOS's own Spaces.
 - **Follows you**: Cmd-Tab or the Dock onto a window on another workspace takes you there.
 - **Nothing lost**: quitting, Ctrl-C or a crash puts every window back on screen.

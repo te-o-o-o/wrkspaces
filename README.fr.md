@@ -9,7 +9,7 @@
 
 ## Fonctionnalités
 
-- **Changement instantané** : six bureaux, jusqu'à neuf avec les petites cases sous la grille, aucune animation, pas de SIP à désactiver.
+- **Changement instantané** : six bureaux, jusqu'à neuf avec les petites cases numérotées sous la grille, aucune animation, pas de SIP à désactiver.
 - **Raccourcis déjà connus** : les mêmes que les Spaces de macOS.
 - **Vous suit** : Cmd-Tab ou le Dock vers une fenêtre d'un autre bureau vous y emmène.
 - **Rien de perdu** : quitter, Ctrl-C ou un plantage remet chaque fenêtre à l'écran.
