@@ -300,7 +300,8 @@ final class App: NSObject, NSApplicationDelegate {
         places.memos.removeAll { settled.contains($0.app) }
         let live = (1...ws.count).flatMap { ws.windows(in: $0) }.compactMap { snapshot[$0] }
         App.savedPlaces = places.memos + live
-        App.savedOrder = appOrder.order
+        // An app without a bundle id is keyed by its pid, which means nothing once it quits.
+        App.savedOrder = appOrder.order.mapValues { $0.filter { !$0.hasPrefix("pid ") } }
     }
 
     func park(_ id: CGWindowID) {
