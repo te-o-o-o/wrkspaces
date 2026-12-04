@@ -17,6 +17,8 @@ final class Updater {
     private(set) var lastCheckWorked: Bool?  // got a release back: up to date unless `available`; nil before the first check
     var onChange: () -> Void = {}
 
+    private let session = URLSession(configuration: .ephemeral)  // the shared one keeps every answer on disk
+
     let bundle = Bundle.main.bundleURL
     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
 
@@ -51,7 +53,7 @@ final class Updater {
         onChange()
         var request = URLRequest(url: Self.latest)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        URLSession.shared.dataTask(with: request) { data, _, _ in
+        session.dataTask(with: request) { data, _, _ in
             let r = data.flatMap { parseRelease($0, asset: Self.asset) }
             DispatchQueue.main.async {
                 self.checking = false
@@ -68,7 +70,7 @@ final class Updater {
         guard let r = available, let requirement, canReplace, !installing else { return }
         installing = true
         onChange()
-        URLSession.shared.downloadTask(with: r.zip) { file, _, error in
+        session.downloadTask(with: r.zip) { file, _, error in
             // The downloaded file is deleted when this handler returns: unzip it here.
             let result = Result { try self.unpack(file, error, r, requirement) }
             DispatchQueue.main.async {
@@ -83,6 +85,8 @@ final class Updater {
     private func unpack(_ file: URL?, _ error: Error?, _ r: Release, _ requirement: String) throws -> URL {
         guard let file else { throw error ?? UpdateError("the download failed") }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("wrkspaces-update-\(UUID().uuidString)")
+        var accepted = false
+        defer { if !accepted { try? FileManager.default.removeItem(at: dir) } }
         try run("/usr/bin/ditto", "-x", "-k", file.path, dir.path)
         let app = dir.appendingPathComponent(bundle.lastPathComponent)
         let info = Bundle(url: app)
@@ -97,13 +101,16 @@ final class Updater {
         } catch {
             throw UpdateError("the download is not signed like the installed app")
         }
+        accepted = true
         return app
     }
 
     private func swap(to app: URL, quit: () -> Void) {
         // Waits for this process to end, keeps the old bundle until the new one is in place,
-        // and puts it back if the copy fails: the app is never lost.
+        // and puts it back if the copy fails: the app is never lost. The unpacked copy goes on every way out.
+        let unpacked = app.deletingLastPathComponent()
         let script = """
+            trap 'rm -rf "$4"' EXIT
             while kill -0 "$3" 2>/dev/null; do sleep 0.2; done
             old="$2.old-$$"
             mv "$2" "$old" || exit 1
@@ -112,10 +119,11 @@ final class Updater {
             """
         let sh = Process()
         sh.executableURL = URL(fileURLWithPath: "/bin/sh")
-        sh.arguments = ["-c", script, "sh", app.path, bundle.path, String(ProcessInfo.processInfo.processIdentifier)]
+        sh.arguments = ["-c", script, "sh", app.path, bundle.path, String(ProcessInfo.processInfo.processIdentifier), unpacked.path]
         do {
             try sh.run()
         } catch {
+            try? FileManager.default.removeItem(at: unpacked)
             return fail(error)
         }
         quit()
