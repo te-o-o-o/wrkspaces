@@ -5,6 +5,7 @@
 ### Changed
 
 - Switching workspaces is near instant: windows move first, and every window is read right after, once the new workspace shows. A window opened since the last read still gets read first.
+- Hiding a window no longer waits for a slow app (DBeaver) to say where it is: its last known place is used.
 
 ## 0.4.1 (2026-12-23)
 

@@ -31,7 +31,7 @@ final class App: NSObject, NSApplicationDelegate {
     var appOrder = AppOrder<String>(App.savedOrder)
     var elements: [CGWindowID: AXUIElement] = [:]  // latest AX element of each window
     var saved: [CGWindowID: CGPoint] = [:]  // real position of each hidden window
-    var placed: [CGWindowID: CGPoint] = [:]  // where unpark last put each window
+    var lastSeen: [CGWindowID: CGPoint] = [:]  // last known position of each shown window
     var notOurs: Set<CGWindowID> = []  // on screen at the last read but not ours (dialogs, panels…)
     var places = Places(App.savedPlaces)  // remembered windows not back yet
     var snapshot: [CGWindowID: Memo] = [:]  // the live windows at the last remember()
@@ -276,7 +276,12 @@ final class App: NSObject, NSApplicationDelegate {
         }
         saved = saved.filter { elements[$0.key] != nil }
         notOurs = onScreenWindowIDs().subtracting(elements.keys)
-        placed = placed.filter { elements[$0.key] != nil }
+        // Read here, after a switch and off its path, so parking never has to wait for an answer.
+        lastSeen = lastSeen.filter { elements[$0.key] != nil }
+        for id in ws.windows(in: ws.current) where saved[id] == nil {
+            guard let w = elements[id], !busy.contains(w.pid), let p = w.position(within: 0.05), !isHidden(p, screens: screens) else { continue }
+            lastSeen[id] = p
+        }
         for id in elsewhere {
             park(id)
             // Back to its place from before, not where it reopened (the fallback, after a crash).
@@ -324,9 +329,9 @@ final class App: NSObject, NSApplicationDelegate {
 
     func park(_ id: CGWindowID) {
         guard let w = elements[id] else { return }
-        // An app slow to answer (DBeaver: 0.2 s) held up the switch: past 50 ms its window is taken
-        // to be where unpark last put it, only wrong if it was moved since. Never put there: asked again.
-        if let p = w.position(within: 0.05) ?? placed[id] ?? w.position, !isHidden(p, screens: screens) { saved[id] = p }
+        // An app slow to answer (DBeaver: 0.2 s, or no answer at all) held up the switch: past 50 ms
+        // its window is taken to be where it was last seen, only wrong if it was moved since.
+        if let p = w.position(within: 0.05) ?? lastSeen[id], !isHidden(p, screens: screens) { saved[id] = p }
         w.setPosition(hiddenCorner(screens: screens))
     }
 
@@ -335,7 +340,7 @@ final class App: NSObject, NSApplicationDelegate {
     func unpark(_ id: CGWindowID) {
         guard let w = elements[id] else { return }
         if let p = saved.removeValue(forKey: id) {
-            placed[id] = p
+            lastSeen[id] = p
             w.setPosition(p)
         } else if let p = w.position, isHidden(p, screens: screens) {
             w.setPosition(fallbackPosition())
