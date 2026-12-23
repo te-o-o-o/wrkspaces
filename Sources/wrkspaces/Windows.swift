@@ -27,12 +27,16 @@ extension AXUIElement {
         return AXValueGetValue(v, .cgPoint, &p) ? p : nil
     }
 
-    /// The position, or nil if the app does not answer within `seconds`.
-    func position(within seconds: Float) -> CGPoint? {
+    /// Runs `body` waiting at most `seconds` for this element's app, then back to the global
+    /// timeout (0 means that, for any element but the system-wide one).
+    func waiting<T>(_ seconds: Float, _ body: () -> T) -> T {
         AXUIElementSetMessagingTimeout(self, seconds)
         defer { AXUIElementSetMessagingTimeout(self, 0) }
-        return position
+        return body()
     }
+
+    /// The position, or nil if the app does not answer within `seconds`.
+    func position(within seconds: Float) -> CGPoint? { waiting(seconds) { position } }
 
     var size: CGSize? {
         guard let v: AXValue = get(kAXSizeAttribute) else { return nil }
@@ -46,10 +50,8 @@ extension AXUIElement {
     /// A dead element is not proof the window is gone (the app may have handed out a new one),
     /// so it is kept while still on screen; an app may keep a closed window listed (Amphetamine).
     func stillOurs(onScreen: () -> Bool) -> Bool {
-        AXUIElementSetMessagingTimeout(self, 0.05)
-        defer { AXUIElementSetMessagingTimeout(self, 0) }  // 0: back to the global timeout
         var v: CFArray?
-        switch AXUIElementCopyMultipleAttributeValues(self, [kAXMinimizedAttribute, "AXFullScreen"] as CFArray, [], &v) {
+        switch waiting(0.05, { AXUIElementCopyMultipleAttributeValues(self, [kAXMinimizedAttribute, "AXFullScreen"] as CFArray, [], &v) }) {
         case .success:
             let a = v as? [Any] ?? []
             return a.first as? Bool != true && a.last as? Bool != true  // minimized or full screen: not ours
@@ -64,9 +66,7 @@ extension AXUIElement {
     /// whose 0.2 s answers held up every switch). Later calls to the same app queue behind it.
     func setPosition(_ p: CGPoint) {
         var p = p
-        AXUIElementSetMessagingTimeout(self, 0.001)
-        AXUIElementSetAttributeValue(self, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &p)!)
-        AXUIElementSetMessagingTimeout(self, 0)
+        _ = waiting(0.001) { AXUIElementSetAttributeValue(self, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &p)!) }
     }
 
     var pid: pid_t {
