@@ -129,12 +129,16 @@ func allWindows(listed normal: Set<CGWindowID> = windowServerIDs()) -> (windows:
     return (windows, busy)
 }
 
+/// Window IDs from the window server alone (about 5 ms, no app asked), front to back.
+/// `normal`: only the normal layer, where app windows live (no menu bar, no Dock, no panels).
+func windowIDs(_ options: CGWindowListOption, normal: Bool) -> [CGWindowID] {
+    let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+    return list.filter { !normal || $0[kCGWindowLayer as String] as? Int == 0 }.compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
+}
+
 /// Every normal-layer window the window server has, minimized and hidden ones included. It
 /// never misses one, unlike AX: what tells a window closed from a window AX failed to read.
-func windowServerIDs() -> Set<CGWindowID> {
-    let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
-    return Set(list.filter { $0[kCGWindowLayer as String] as? Int == 0 }.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
-}
+func windowServerIDs() -> Set<CGWindowID> { Set(windowIDs(.optionAll, normal: true)) }
 
 /// Asked to AX live: NSWorkspace.frontmostApplication is only refreshed by our run loop,
 /// so a shortcut pressed right after switching apps would act on the previous one.
@@ -156,17 +160,11 @@ var screens: [CGRect] { NSScreen.screens.map(\.frame) }
 
 /// Window IDs front to back. Parked windows are still on screen by a pixel, so they keep
 /// their place: within a workspace, the first one is the last used.
-func stackingOrder() -> [CGWindowID] {
-    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-    return (list ?? []).compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
-}
+func stackingOrder() -> [CGWindowID] { windowIDs([.optionOnScreenOnly, .excludeDesktopElements], normal: false) }
 
-/// Normal windows on screen, from the window server alone (about 5 ms, no app asked):
-/// where a window opened since the last read shows up. Parked ones count, by their sliver.
-func onScreenWindowIDs() -> Set<CGWindowID> {
-    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-    return Set(list.filter { $0[kCGWindowLayer as String] as? Int == 0 }.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
-}
+/// Normal windows on screen: where a window opened since the last read shows up.
+/// Parked ones count, by their sliver.
+func onScreenWindowIDs() -> Set<CGWindowID> { Set(windowIDs([.optionOnScreenOnly, .excludeDesktopElements], normal: true)) }
 
 func fallbackPosition() -> CGPoint {
     fallbackPosition(primary: NSScreen.screens[0].frame, visible: NSScreen.screens[0].visibleFrame)
