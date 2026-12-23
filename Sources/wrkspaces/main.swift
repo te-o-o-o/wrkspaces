@@ -322,7 +322,9 @@ final class App: NSObject, NSApplicationDelegate {
         for n in 1...ws.count {
             for id in ws.windows(in: n) {
                 guard let w = elements[id], let app = bundleID(w.pid) else { continue }
-                let origin = saved[id] ?? w.position ?? .zero  // parked: where it really is
+                // Parked: where it really is. Shown: where the refresh just before saw it, so a slow
+                // app is not asked again; only a window never seen yet is.
+                let origin = saved[id] ?? lastSeen[id] ?? w.position ?? .zero
                 snapshot[id] = Memo(app: app, window: id, title: w.title, frame: CGRect(origin: origin, size: w.size ?? .zero), workspace: n)
             }
         }
