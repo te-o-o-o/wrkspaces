@@ -234,11 +234,13 @@ final class App: NSObject, NSApplicationDelegate {
         // just timed out is not asked: two more reads per window, 0.25 s each, made switches crawl.
         // A closed window its app keeps for later (Amphetamine's settings) is still listed too,
         // but off screen, where a parked one never is, and its element is dead.
+        // One we parked is kept whatever AX says: DBeaver (Java) lists 0 windows now and then,
+        // and forgotten, its window came back at the fallback position.
         let read = Set(found.map(\.0))
         lazy var onScreen = Set(stackingOrder())
         found += elements.filter { id, w in
             !read.contains(id) && listed.contains(id)
-                && (busy.contains(w.pid)
+                && (saved[id] != nil || busy.contains(w.pid)
                     || (w.get(kAXMinimizedAttribute) as Bool?) != true && (w.get("AXFullScreen") as Bool?) != true
                         && (!w.isDead || onScreen.contains(id)))
         }.map { ($0.key, $0.value) }

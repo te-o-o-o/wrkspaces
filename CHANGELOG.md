@@ -11,6 +11,7 @@
 - A window closed in an app that keeps it for later (Amphetamine's settings) no longer stays in the grid.
 - Less piles up on disk: an update removes its unpacked copy, checking for updates keeps no cache, and the order of apps without an identifier is no longer saved.
 - An app quit while its window was on another workspace no longer reopens it in the bottom-right corner (FileZilla).
+- A window on another workspace no longer comes back shifted to the top-left fallback place when its app briefly stops listing it (DBeaver).
 
 ## 0.4.0 (2026-12-02)
 
