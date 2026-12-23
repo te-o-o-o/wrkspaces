@@ -234,11 +234,13 @@ final class App: NSObject, NSApplicationDelegate {
         // just timed out is not asked: two more reads per window, 0.25 s each, made switches crawl.
         // A closed window its app keeps for later (Amphetamine's settings) is still listed too,
         // but off screen, where a parked one never is, and its element is dead.
+        // One we parked is kept whatever AX says: DBeaver (Java) lists 0 windows now and then,
+        // and forgotten, its window came back at the fallback position.
         let read = Set(found.map(\.0))
         lazy var onScreen = Set(stackingOrder())
         found += elements.filter { id, w in
             !read.contains(id) && listed.contains(id)
-                && (busy.contains(w.pid)
+                && (saved[id] != nil || busy.contains(w.pid)
                     || (w.get(kAXMinimizedAttribute) as Bool?) != true && (w.get("AXFullScreen") as Bool?) != true
                         && (!w.isDead || onScreen.contains(id)))
         }.map { ($0.key, $0.value) }
@@ -253,12 +255,15 @@ final class App: NSObject, NSApplicationDelegate {
         }
         var hasWindows = Set(found.filter { ws.workspace(of: $0.0) != nil }.map(\.1.pid))
         var restored: [CGWindowID: CGPoint] = [:]
+        var inCorner: [CGWindowID] = []  // new windows that opened in the parking corner
         elements = Dictionary(found, uniquingKeysWith: { first, _ in first })
         // In the order AX lists them, not the dictionary's: it sets the order of new arrivals.
         let elsewhere = ws.sync(found.map(\.0)) { id in
-            guard let w = elements[id], let app = bundleID(w.pid) else { return nil }
-            defer { hasWindows.insert(w.pid) }
+            guard let w = elements[id] else { return nil }
             let frame = CGRect(origin: w.position ?? .zero, size: w.size ?? .zero)
+            if isHidden(frame.origin, screens: screens) { inCorner.append(id) }
+            guard let app = bundleID(w.pid) else { return nil }
+            defer { hasWindows.insert(w.pid) }
             guard let m = places.claim(app: app, window: id, title: w.title, frame: frame,
                                        restoring: isRestoring(w.pid), appHasOtherWindows: hasWindows.contains(w.pid)) else { return nil }
             restored[id] = m.frame.origin
@@ -269,6 +274,12 @@ final class App: NSObject, NSApplicationDelegate {
             park(id)
             // Back to its place from before, not where it reopened (the fallback, after a crash).
             if let p = restored[id], !isHidden(p, screens: screens) { saved[id] = p }
+        }
+        // Its app quit while the window was parked, saved the corner as its place (FileZilla) and
+        // reopened it there, on the workspace shown: nothing else would bring it back.
+        for id in inCorner where ws.workspace(of: id) == ws.current {
+            let p = restored[id].flatMap { isHidden($0, screens: screens) ? nil : $0 }
+            elements[id]?.setPosition(p ?? fallbackPosition())
         }
     }
 
