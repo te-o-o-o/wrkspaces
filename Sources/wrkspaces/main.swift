@@ -105,7 +105,11 @@ final class App: NSObject, NSApplicationDelegate {
             // ⌃N on the workspace shown: only the selection moves, cycleApps draws it.
             if id < 100, Int(id) == ws.current { return cycleApps(goingOn: goingOn) }
             // Grid already up (⌃ still held): light the new tile before the windows move.
-            if switcher.isVisible { switcher.highlight(Int(id) % 100) }  // ⌃⇧N follows the window there too
+            // Drawn now rather than on the next pass, so it lights up before the windows move.
+            if switcher.isVisible {  // ⌃⇧N follows the window there too
+                switcher.grid.current = Int(id) % 100
+                switcher.grid.display()
+            }
             if id > 100 {
                 moveFocused(to: Int(id) - 100)
             } else {
@@ -470,7 +474,11 @@ final class App: NSObject, NSApplicationDelegate {
         ws.setCount(n).forEach(unpark)
         App.savedCount = ws.count
         updateStatusItem()
-        if switcher.isVisible { switcher.refit(overview(refreshing: false), current: ws.current) }
+        // New tiles: the panel grows or shrinks downwards.
+        if switcher.isVisible {
+            switcher.update(overview(refreshing: false), current: ws.current)
+            switcher.grid.fit()
+        }
     }
 
     func toggleOpenAtLogin() {
