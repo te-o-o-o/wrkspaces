@@ -240,9 +240,7 @@ final class App: NSObject, NSApplicationDelegate {
         lazy var onScreen = Set(stackingOrder())
         found += elements.filter { id, w in
             !read.contains(id) && listed.contains(id)
-                && (saved[id] != nil || busy.contains(w.pid)
-                    || (w.get(kAXMinimizedAttribute) as Bool?) != true && (w.get("AXFullScreen") as Bool?) != true
-                        && (!w.isDead || onScreen.contains(id)))
+                && (saved[id] != nil || busy.contains(w.pid) || w.stillOurs { onScreen.contains(id) })
         }.map { ($0.key, $0.value) }
         let alive = Set(found.map(\.0))
         // Windows gone because their app quit: remembered, with the workspace they had just now,
