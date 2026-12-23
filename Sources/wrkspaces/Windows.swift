@@ -27,24 +27,46 @@ extension AXUIElement {
         return AXValueGetValue(v, .cgPoint, &p) ? p : nil
     }
 
+    /// The position, or nil if the app does not answer within `seconds`.
+    func position(within seconds: Float) -> CGPoint? {
+        AXUIElementSetMessagingTimeout(self, seconds)
+        defer { AXUIElementSetMessagingTimeout(self, 0) }
+        return position
+    }
+
     var size: CGSize? {
         guard let v: AXValue = get(kAXSizeAttribute) else { return nil }
         var s = CGSize.zero
         return AXValueGetValue(v, .cgSize, &s) ? s : nil
     }
 
-    /// The app no longer knows this element. Not proof the window is gone: the app may have
-    /// handed out a new one.
-    var isDead: Bool {
-        var v: CFTypeRef?
-        return AXUIElementCopyAttributeValue(self, kAXMinimizedAttribute as CFString, &v) == .invalidUIElement
+    /// Whether a window AX did not list is still ours, in one read that waits 50 ms at most:
+    /// DBeaver (Java) lists no window now and then, and three separate reads, 0.25 s each,
+    /// were most of a switch's lag. Too slow to answer: kept as it was.
+    /// A dead element is not proof the window is gone (the app may have handed out a new one),
+    /// so it is kept while still on screen; an app may keep a closed window listed (Amphetamine).
+    func stillOurs(onScreen: () -> Bool) -> Bool {
+        AXUIElementSetMessagingTimeout(self, 0.05)
+        defer { AXUIElementSetMessagingTimeout(self, 0) }  // 0: back to the global timeout
+        var v: CFArray?
+        switch AXUIElementCopyMultipleAttributeValues(self, [kAXMinimizedAttribute, "AXFullScreen"] as CFArray, [], &v) {
+        case .success:
+            let a = v as? [Any] ?? []
+            return a.first as? Bool != true && a.last as? Bool != true  // minimized or full screen: not ours
+        case .invalidUIElement: return onScreen()
+        default: return true
+        }
     }
 
     var title: String { self.get(kAXTitleAttribute) ?? "" }  // a bare get( reads as the getter keyword
 
+    /// Sent without waiting for the app's answer: it still applies the move (checked on DBeaver,
+    /// whose 0.2 s answers held up every switch). Later calls to the same app queue behind it.
     func setPosition(_ p: CGPoint) {
         var p = p
+        AXUIElementSetMessagingTimeout(self, 0.001)
         AXUIElementSetAttributeValue(self, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &p)!)
+        AXUIElementSetMessagingTimeout(self, 0)
     }
 
     var pid: pid_t {
@@ -78,8 +100,9 @@ private func isSystemAgent(_ app: NSRunningApplication) -> Bool {
 /// Standard, visible windows of every regular app. Minimized and native full-screen
 /// windows are skipped: they live outside our workspaces. So are floating ones (always-on-top
 /// popups like copycopy's): parked, their app saved the corner as their place and reopened there.
-/// `busy`: apps that timed out listing their windows. Every further read of their windows
-/// would wait the full timeout again, so the caller keeps them as they were without asking.
+/// `busy`: apps that timed out or were slow listing their windows. Every further read of their
+/// windows would be as slow (DBeaver: 0.2 s to list, then 0.6 s more for the reads below), so
+/// the caller keeps them as they were without asking; the next refresh tries again.
 func allWindows(listed normal: Set<CGWindowID> = windowServerIDs()) -> (windows: [AXUIElement], busy: Set<pid_t>) {
     var busy: Set<pid_t> = []
     let windows = NSWorkspace.shared.runningApplications
@@ -88,8 +111,14 @@ func allWindows(listed normal: Set<CGWindowID> = windowServerIDs()) -> (windows:
         .filter { $0.activationPolicy != .prohibited && $0.processIdentifier != getpid() && !isSystemAgent($0) }
         .flatMap { app -> [AXUIElement] in
             var v: CFTypeRef?
-            let err = AXUIElementCopyAttributeValue(AXUIElementCreateApplication(app.processIdentifier), kAXWindowsAttribute as CFString, &v)
-            if err == .cannotComplete { busy.insert(app.processIdentifier) }
+            let element = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(element, 0.1)
+            let start = DispatchTime.now().uptimeNanoseconds
+            let err = AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &v)
+            guard err != .cannotComplete, DispatchTime.now().uptimeNanoseconds - start < 50_000_000 else {
+                busy.insert(app.processIdentifier)
+                return []
+            }
             return v as? [AXUIElement] ?? []
         }
         .filter {

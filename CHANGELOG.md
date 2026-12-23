@@ -4,6 +4,7 @@
 
 ### Changed
 
+- Switching workspaces no longer waits for a slow app (DBeaver) to move its windows or to answer about them.
 - The shortcuts sit right above the line at the bottom of the grid, with more room above them.
 
 ### Fixed
