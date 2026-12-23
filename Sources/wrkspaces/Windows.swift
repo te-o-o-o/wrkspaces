@@ -161,6 +161,13 @@ func stackingOrder() -> [CGWindowID] {
     return (list ?? []).compactMap { $0[kCGWindowNumber as String] as? CGWindowID }
 }
 
+/// Normal windows on screen, from the window server alone (about 5 ms, no app asked):
+/// where a window opened since the last read shows up. Parked ones count, by their sliver.
+func onScreenWindowIDs() -> Set<CGWindowID> {
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+    return Set(list.filter { $0[kCGWindowLayer as String] as? Int == 0 }.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+}
+
 func fallbackPosition() -> CGPoint {
     fallbackPosition(primary: NSScreen.screens[0].frame, visible: NSScreen.screens[0].visibleFrame)
 }

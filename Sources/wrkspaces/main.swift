@@ -32,6 +32,7 @@ final class App: NSObject, NSApplicationDelegate {
     var elements: [CGWindowID: AXUIElement] = [:]  // latest AX element of each window
     var saved: [CGWindowID: CGPoint] = [:]  // real position of each hidden window
     var placed: [CGWindowID: CGPoint] = [:]  // where unpark last put each window
+    var notOurs: Set<CGWindowID> = []  // on screen at the last read but not ours (dialogs, panels…)
     var places = Places(App.savedPlaces)  // remembered windows not back yet
     var snapshot: [CGWindowID: Memo] = [:]  // the live windows at the last remember()
     let startedAt = Date()
@@ -158,7 +159,11 @@ final class App: NSObject, NSApplicationDelegate {
     /// brought us here (Cmd-Tab, AltTab, Dock, ⌃⇧N), which wins over it.
     func switchTo(_ n: Int, focusing target: CGWindowID? = nil) {
         guard n != ws.current else { return }
-        refresh()
+        // Reading every window first was most of a switch. Now only when the window server shows
+        // one we do not know: opened since the last read, it must stay on the workspace it opened
+        // on. Otherwise switch on what we know, and read once the new workspace is on screen.
+        let fresh = !onScreenWindowIDs().subtracting(elements.keys).subtracting(notOurs).isEmpty
+        if fresh { refresh() }
         let (hide, show) = ws.switchTo(n)
         // New windows first: they land behind the old ones (a move does not raise), which then
         // leave and uncover them. The other way round, the bare desktop flashes in between.
@@ -167,6 +172,7 @@ final class App: NSObject, NSApplicationDelegate {
         let first = apps(in: n).first  // the one in 1st place in the grid
         focusOrNothing(target ?? byRecency(show.filter { elements[$0]?.pid == first }, stacking: stackingOrder()).first)
         updateStatusItem()
+        if !fresh { DispatchQueue.main.async { self.refresh() } }
     }
 
     /// ⌃N on the workspace already shown: select its next app in the grid, like Cmd-Tab.
@@ -269,6 +275,7 @@ final class App: NSObject, NSApplicationDelegate {
             return m.workspace
         }
         saved = saved.filter { elements[$0.key] != nil }
+        notOurs = onScreenWindowIDs().subtracting(elements.keys)
         placed = placed.filter { elements[$0.key] != nil }
         for id in elsewhere {
             park(id)
