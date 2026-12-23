@@ -31,6 +31,7 @@ final class App: NSObject, NSApplicationDelegate {
     var appOrder = AppOrder<String>(App.savedOrder)
     var elements: [CGWindowID: AXUIElement] = [:]  // latest AX element of each window
     var saved: [CGWindowID: CGPoint] = [:]  // real position of each hidden window
+    var placed: [CGWindowID: CGPoint] = [:]  // where unpark last put each window
     var places = Places(App.savedPlaces)  // remembered windows not back yet
     var snapshot: [CGWindowID: Memo] = [:]  // the live windows at the last remember()
     let startedAt = Date()
@@ -268,6 +269,7 @@ final class App: NSObject, NSApplicationDelegate {
             return m.workspace
         }
         saved = saved.filter { elements[$0.key] != nil }
+        placed = placed.filter { elements[$0.key] != nil }
         for id in elsewhere {
             park(id)
             // Back to its place from before, not where it reopened (the fallback, after a crash).
@@ -315,7 +317,9 @@ final class App: NSObject, NSApplicationDelegate {
 
     func park(_ id: CGWindowID) {
         guard let w = elements[id] else { return }
-        if let p = w.position, !isHidden(p, screens: screens) { saved[id] = p }
+        // An app slow to answer (DBeaver: 0.2 s) held up the switch: past 50 ms its window is taken
+        // to be where unpark last put it, only wrong if it was moved since. Never put there: asked again.
+        if let p = w.position(within: 0.05) ?? placed[id] ?? w.position, !isHidden(p, screens: screens) { saved[id] = p }
         w.setPosition(hiddenCorner(screens: screens))
     }
 
@@ -324,6 +328,7 @@ final class App: NSObject, NSApplicationDelegate {
     func unpark(_ id: CGWindowID) {
         guard let w = elements[id] else { return }
         if let p = saved.removeValue(forKey: id) {
+            placed[id] = p
             w.setPosition(p)
         } else if let p = w.position, isHidden(p, screens: screens) {
             w.setPosition(fallbackPosition())

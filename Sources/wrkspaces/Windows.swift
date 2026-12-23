@@ -27,6 +27,13 @@ extension AXUIElement {
         return AXValueGetValue(v, .cgPoint, &p) ? p : nil
     }
 
+    /// The position, or nil if the app does not answer within `seconds`.
+    func position(within seconds: Float) -> CGPoint? {
+        AXUIElementSetMessagingTimeout(self, seconds)
+        defer { AXUIElementSetMessagingTimeout(self, 0) }
+        return position
+    }
+
     var size: CGSize? {
         guard let v: AXValue = get(kAXSizeAttribute) else { return nil }
         var s = CGSize.zero
