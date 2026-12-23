@@ -32,6 +32,7 @@ final class App: NSObject, NSApplicationDelegate {
     var elements: [CGWindowID: AXUIElement] = [:]  // latest AX element of each window
     var saved: [CGWindowID: CGPoint] = [:]  // real position of each hidden window
     var lastSeen: [CGWindowID: CGPoint] = [:]  // last known position of each shown window
+    var lastKey = Date.distantPast  // the last ⌃N, whatever it did
     var notOurs: Set<CGWindowID> = []  // on screen at the last read but not ours (dialogs, panels…)
     var places = Places(App.savedPlaces)  // remembered windows not back yet
     var snapshot: [CGWindowID: Memo] = [:]  // the live windows at the last remember()
@@ -96,8 +97,13 @@ final class App: NSObject, NSApplicationDelegate {
             // All nine digits stay registered: those past the workspace count do nothing, so
             // changing the count needs no re-registering.
             guard Int(id) % 100 <= ws.count else { return }
+            // A double tap carries on from the selected app, ⌃ released in between or not: ⌃1 ⌃1 is
+            // the second app. Measured double taps: 120-300 ms apart; at 1 s, a separate press
+            // nearly a second later carried on too, when it should start from the first app.
+            let goingOn = Date().timeIntervalSince(lastKey) < 0.4
+            lastKey = Date()
             // ⌃N on the workspace shown: only the selection moves, cycleApps draws it.
-            if id < 100, Int(id) == ws.current { return cycleApps() }
+            if id < 100, Int(id) == ws.current { return cycleApps(goingOn: goingOn) }
             // Grid already up (⌃ still held): light the new tile before the windows move.
             if switcher.isVisible { switcher.highlight(Int(id) % 100) }  // ⌃⇧N follows the window there too
             if id > 100 {
@@ -117,8 +123,6 @@ final class App: NSObject, NSApplicationDelegate {
                 // switchTo read the windows 0.15 s ago: no need to read them again.
                 if NSEvent.modifierFlags.contains(.control) {
                     switcher.showWhileControlHeld(overview(refreshing: false), current: ws.current)
-                } else if !switcher.isVisible {
-                    switcher.grid.selected = nil  // a quick tap: the next hold starts from the first app again
                 }
             }
         }
@@ -177,7 +181,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     /// ⌃N on the workspace already shown: select its next app in the grid, like Cmd-Tab.
     /// Nothing moves until ⌃ is released (`focusApp`).
-    func cycleApps() {
+    func cycleApps(goingOn: Bool) {
         // Mid-hold, step through the apps the grid already shows: reading every window again
         // through AX is what made each press lag.
         if switcher.isVisible {
@@ -188,6 +192,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         refresh()
         // Each new hold starts from the first app, whatever is focused: the count stays the position.
+        if !goingOn { switcher.grid.selected = nil }
         guard let pid = nextApp(apps(in: ws.current), after: switcher.grid.selected) else { return }
         switcher.grid.selected = pid
         switcher.showWhileControlHeld(overview(refreshing: false), current: ws.current)
