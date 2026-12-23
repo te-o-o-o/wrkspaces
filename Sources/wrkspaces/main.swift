@@ -114,13 +114,13 @@ final class App: NSObject, NSApplicationDelegate {
                 switcher.grid.selected = apps(in: ws.current).first
             }
             if switcher.isVisible {
-                // switchTo just refreshed the windows: no need to read them again.
+                // Drawn from what is known: switchTo reads every window right after.
                 switcher.update(overview(refreshing: false), current: ws.current)
                 return
             }
             // Like Cmd-Tab: a quick tap shows nothing, keeping ⌃ held shows the grid.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in
-                // switchTo read the windows 0.15 s ago: no need to read them again.
+                // No read here: switchTo did it right after the switch.
                 if NSEvent.modifierFlags.contains(.control) {
                     switcher.showWhileControlHeld(overview(refreshing: false), current: ws.current)
                 }
