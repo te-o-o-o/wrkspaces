@@ -40,7 +40,7 @@ Releases are all signed with the same key, so an update keeps the Accessibility 
 
 | Shortcut | Action |
 |---|---|
-| `⌃1` … `⌃9` | go to workspace N; again, with `⌃` held, to pick one of its apps in the grid |
+| `⌃1` … `⌃9` | go to workspace N; again to pick one of its apps: a quick double tap is the second, `⌃` held shows the grid |
 | `⌃⇧1` … `⌃⇧9` | take the focused window to workspace N, and go there with it |
 | `⌃` or `⌃⇧` + keypad `1` … `9` | same as above, from the numeric keypad |
 

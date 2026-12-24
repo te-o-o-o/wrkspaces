@@ -88,18 +88,6 @@ final class Switcher {
         panel.orderOut(nil)
     }
 
-    /// After the number of workspaces changed: new tiles, the panel grows or shrinks downwards.
-    func refit(_ apps: [[AppIcon]], current: Int) {
-        update(apps, current: current)
-        grid.fit()
-    }
-
-    /// Draws now rather than on the next pass, so the new tile lights up before the windows move.
-    func highlight(_ n: Int) {
-        grid.current = n
-        grid.display()
-    }
-
     func update(_ apps: [[AppIcon]], current: Int) {
         grid.apps = apps
         grid.current = current
