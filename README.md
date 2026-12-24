@@ -11,7 +11,7 @@
 
 - **Instant switch**: six workspaces, up to nine with the little numbered tiles under the grid, no sliding animation, no SIP to disable.
 - **Shortcuts you already know**: the same ones as macOS's own Spaces.
-- **Follows you**: Cmd-Tab or the Dock onto a window on another workspace takes you there.
+- **Follows you**: Cmd-Tab, the Dock or ``⌘` `` onto a window on another workspace takes you there.
 - **Nothing lost**: quitting, Ctrl-C or a crash puts every window back on screen.
 - **Your setup survives relaunches**: each window goes back to its workspace, and each app to its place in the grid, after wrkspaces or the app restarts, even a browser with one window on 1 and another on 3. Launching an app whose window lives elsewhere takes you there.
 - **Almost no config**: one menu bar item with the current workspace number and a little icon: a window with eyes, a blob, a flower whose highlighted petal is the workspace, or a ring. Pick it under the grid the icon opens.

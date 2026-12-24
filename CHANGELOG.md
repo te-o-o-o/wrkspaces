@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Going from one window of an app to another (``⌘` ``) takes you to its workspace when it is on another one, instead of typing into a window out of sight.
+- Closing or minimizing a window no longer gives the keyboard to another window of the same app hidden on another workspace.
+
 ## 0.4.2 (2026-12-24)
 
 ### Changed
