@@ -541,7 +541,10 @@ final class App: NSObject, NSApplicationDelegate {
     func overview(refreshing: Bool = true) -> [[AppIcon]] {
         if refreshing { refresh() }
         return (1...ws.count).map { n in
-            apps(in: n).compactMap { pid in NSRunningApplication(processIdentifier: pid)?.icon.map { AppIcon(pid: pid, icon: $0) } }
+            let windows = Dictionary(ws.windows(in: n).compactMap { elements[$0].map { ($0.pid, 1) } }, uniquingKeysWith: +)
+            return apps(in: n).compactMap { pid in
+                NSRunningApplication(processIdentifier: pid)?.icon.map { AppIcon(pid: pid, icon: $0, windows: windows[pid] ?? 1) }
+            }
         }
     }
 

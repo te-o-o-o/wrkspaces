@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- The grid shows how many windows an app has on a workspace, from two up.
+
 ### Fixed
 
 - Going from one window of an app to another (``⌘` ``) takes you to its workspace when it is on another one, instead of typing into a window out of sight.
