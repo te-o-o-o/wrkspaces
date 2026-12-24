@@ -298,8 +298,13 @@ final class App: NSObject, NSApplicationDelegate {
         // and forgotten, its window came back at the fallback position.
         let read = Set(found.map(\.0))
         lazy var onScreen = Set(stackingOrder())
+        // Each tab of a native tab bar (Ghostty, Finder) is a window of its own, and only the selected
+        // one is listed and on screen. The others are not windows to anyone: kept, they were counted
+        // in the grid, and stayed behind on the old workspace when their window moved. An app that
+        // listed nothing (DBeaver) proves nothing, and neither does a hidden one.
+        let answered = Set(windows.map(\.pid)).filter { NSRunningApplication(processIdentifier: $0)?.isHidden == false }
         found += elements.filter { id, w in
-            !read.contains(id) && listed.contains(id)
+            !read.contains(id) && listed.contains(id) && (onScreen.contains(id) || !answered.contains(w.pid))
                 && (saved[id] != nil || busy.contains(w.pid) || w.stillOurs { onScreen.contains(id) })
         }.map { ($0.key, $0.value) }
         let alive = Set(found.map(\.0))
