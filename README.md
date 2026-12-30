@@ -4,18 +4,18 @@
 <p align="center"><a href="#features">Features</a> · <a href="#install">Install</a> · <a href="#usage">Usage</a> · <a href="#development">Development</a></p>
 
 <p align="center">
-  <img src="docs/menubar.jpg" width="560" alt="The wrkspaces icon in the macOS menu bar, its grid open below: nine workspaces with the icons of their apps, the icon picker and the list of shortcuts">
+  <img src="docs/menubar.jpg" width="560" alt="The grid opened from the menu bar icon: six workspaces with the icons of their apps, the current one in pink, and below it the number of workspaces, the menu bar icon, open at login, the version and Quit">
 </p>
 
 ## Features
 
-- **Instant switch**: six workspaces, up to nine with the little numbered tiles under the grid, no sliding animation, no SIP to disable.
+- **Instant switch**: six workspaces, up to nine with − and + under the grid, no sliding animation, no SIP to disable.
 - **Shortcuts you already know**: the same ones as macOS's own Spaces.
 - **Follows you**: Cmd-Tab, the Dock or ``⌘` `` onto a window on another workspace takes you there.
 - **Nothing lost**: quitting, Ctrl-C or a crash puts every window back on screen.
 - **Your setup survives relaunches**: each window goes back to its workspace, and each app to its place in the grid, after wrkspaces or the app restarts, even a browser with one window on 1 and another on 3. Launching an app whose window lives elsewhere takes you there.
-- **Almost no config**: one menu bar item with the current workspace number and a little icon: a window with eyes, a blob, a flower whose highlighted petal is the workspace, or a ring. Pick it under the grid the icon opens.
-- **See where everything is**: click the icon for a grid of the workspaces with their apps (up to eight per workspace, a small number on those with several windows there), click one to go there. Keep `⌃` held after `⌃N` and the same grid shows up, like Cmd-Tab. Drag an app onto another workspace to send its windows there, or onto another app of its own to reorder them. A foldable list under the grid recalls every shortcut, and one line at the bottom holds the rest: the version and its update, open at login, Quit. A right click opens the same grid.
+- **Almost no config**: three settings under the grid, and one menu bar item with the current workspace number and a little icon: a window with eyes, a blob, a flower whose highlighted petal is the workspace, or a ring.
+- **See where everything is**: click the icon for a grid of the workspaces with their apps (up to eight per workspace, a small number on those with several windows there), click one to go there. The current workspace is in your accent color and the empty ones are just an outline. Keep `⌃` held after `⌃N` and the same grid shows up, bigger, in the middle of the screen, like Cmd-Tab. Drag an app onto another workspace to send its windows there, or onto another app of its own to reorder them. Under the grid: how many workspaces, the menu bar icon and open at login, then one line with **Shortcuts** (unfolds the list of them), the version and its update, and Quit. A right click opens the same grid.
 
 ## Install
 
@@ -32,7 +32,7 @@ cp -R .build/wrkspaces.app /Applications/
 open /Applications/wrkspaces.app
 ```
 
-On first launch macOS asks for Accessibility access: grant it and the app starts on its own. Click the icon, then **Open at Login** at the bottom of the grid, to start it with your session.
+On first launch macOS asks for Accessibility access: grant it and the app starts on its own. Click the icon, then **Open at login** under the grid, to start it with your session.
 
 Releases are all signed with the same key, so an update keeps the Accessibility grant. Coming from 0.1.9 or earlier, or after building it yourself (`./bundle.sh` signs ad hoc), macOS no longer recognises the app: remove it from the Accessibility list (or run `tccutil reset Accessibility io.github.te-o-o-o.wrkspaces`) and grant it again.
 
@@ -44,7 +44,7 @@ Releases are all signed with the same key, so an update keeps the Accessibility 
 | `⌃⇧1` … `⌃⇧9` | take the focused window to workspace N, and go there with it |
 | `⌃` or `⌃⇧` + keypad `1` … `9` | same as above, from the numeric keypad |
 
-<p align="center"><img src="docs/hold.jpg" width="560" alt="The grid shown while ⌃ is held, centered on the screen: the current workspace highlighted, each workspace with the icons of its apps"></p>
+<p align="center"><img src="docs/hold.jpg" width="560" alt="The bigger grid shown while ⌃ is held: the current workspace in pink with its picked app ringed, each workspace with the icons of its apps"></p>
 
 If macOS's own "Switch to Desktop N" shortcuts are on, turn them off: System Settings > Keyboard > Keyboard Shortcuts > Mission Control.
 

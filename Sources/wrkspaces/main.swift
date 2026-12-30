@@ -557,7 +557,7 @@ final class App: NSObject, NSApplicationDelegate {
     /// The footer under the grid: the version, the one update action that fits, open at login.
     func refreshFooter() {
         let u = updater, grid = switcher.grid
-        grid.version = "wrkspaces v\(u.version)"
+        grid.version = u.version
         (grid.footerAction, grid.footerActionEnabled, grid.footerAmber) =
             if let r = u.available {
                 u.installing ? ("Updating to \(r.version)…", false, true)

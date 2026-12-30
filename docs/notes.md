@@ -8,6 +8,7 @@
 - Empty workspace: wrkspaces takes the focus itself (it has no window, so keystrokes go nowhere). Finder was rejected: its windows parked elsewhere would trigger the follow-on-activation.
 - Open at Login through `SMAppService.mainApp`, off by default, only offered when running as a .app.
 - The icon opens the grid rather than a menu: lighter to read. The rest (version and update, open at login, Quit) is one thin line under it: a full native menu (grid, pickers, sections) was built and dropped as too cluttered.
+- The grid's look: one drawing, two sizes (`GridView.Metrics`), since the menu is read up close and the held grid at a glance. Nested radii, the icons in the middle of their tile (under the number and at the bottom were tried), the accent for the current workspace only. One icon size per grid, the biggest that fits two rows of 4: sizes that followed the number of apps looked like a mistake. The accent is mixed half and half with the tile's grey: plain, it was too loud. The images in `docs/` are the real `GridView` drawn off screen with sample apps, not screen captures.
 - Testing clicks: the status item moves with the frontmost app's menus, so read its position before clicking (`position of menu bar item 1 of menu bar 1`).
 - Switcher shown 0.15 s after ⌃N if ⌃ is still held, like Cmd-Tab: `⌃` alone is too common (Ctrl-C, Ctrl-click) to trigger anything.
 - Testing it with System Events: `key code … using control down` releases ⌃ at the end; use `key down control` then a bare `key code`.
