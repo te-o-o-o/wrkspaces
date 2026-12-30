@@ -9,6 +9,7 @@
 ### Fixed
 
 - The desktop, or a window of the workspace just left, no longer shows for a blink on a switch: the old windows leave once the new ones are there.
+- A link clicked on another workspace than the browser's no longer opens its new window behind the old one.
 
 ## 0.5.0 (2026-12-30)
 

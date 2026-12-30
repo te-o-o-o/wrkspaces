@@ -186,7 +186,10 @@ final class App: NSObject, NSApplicationDelegate {
         if inSameApp, let last, serverWindows()[last]?.onScreen != true || elements[last]?.stillOurs(onScreen: { true }) == false {
             return focusOrNothing(byRecency(ws.windows(in: ws.current).filter { $0 != last }, stacking: stackingOrder()).first)
         }
-        switchTo(n, focusing: id)
+        // It just opened a window here, and still names the old one as focused: stay with the new.
+        server = serverWindows()
+        if let pid = elements[id]?.pid, unknownWindows().contains(where: { $0.pid == pid }) { return }
+        switchTo(n, following: true)
     }
 
     /// macOS only announces a change of app: a change of window inside one comes from AX, app by
@@ -227,14 +230,15 @@ final class App: NSObject, NSApplicationDelegate {
         if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { followFocus() }
     }
 
-    /// Lands on the workspace's first app, on its last used window. `focusing`: the window that
-    /// brought us here (Cmd-Tab, AltTab, Dock, ⌃⇧N), which wins over it.
-    func switchTo(_ n: Int, focusing target: CGWindowID? = nil) {
+    /// Lands on the workspace's first app, on its last used window. `following`: a
+    /// window that has the focus already (Cmd-Tab, AltTab, Dock, ⌃⇧N). Left alone: put in front again,
+    /// it covered the one its app was just opening (a link clicked on another workspace).
+    func switchTo(_ n: Int, following: Bool = false) {
         guard n != ws.current else { return }
         // No app is asked anything on the way, unless the window server shows a window we do not
         // know: opened since the last look, it must stay on the workspace it opened on.
         server = serverWindows()
-        if server.values.contains(where: { $0.onScreen && elements[$0.id] == nil && !notOurs.contains($0.id) }) { refresh() }
+        if !unknownWindows().isEmpty { refresh() }
         switches += 1
         let (hide, show) = ws.switchTo(n)
         // New windows first, the one to use in front, and only then do the old ones leave
@@ -242,7 +246,7 @@ final class App: NSObject, NSApplicationDelegate {
         show.forEach(unpark)
         leaving.formUnion(hide)
         let first = apps(in: n).first  // the one in 1st place in the grid
-        focusOrNothing(target ?? byRecency(show.filter { elements[$0]?.pid == first }, stacking: stackingOrder()).first)
+        if !following { focusOrNothing(byRecency(show.filter { elements[$0]?.pid == first }, stacking: stackingOrder()).first) }
         parkLeaving(once: show, until: Date() + 0.1)
         updateStatusItem()
         // Once the windows have moved, and not between two switches in a row.
@@ -250,6 +254,11 @@ final class App: NSObject, NSApplicationDelegate {
         let later = DispatchWorkItem { [unowned self] in refresh() }
         laterRefresh = later
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: later)
+    }
+
+    /// Opened since the last look.
+    func unknownWindows() -> [ServerWindow] {
+        server.values.filter { $0.onScreen && elements[$0.id] == nil && !notOurs.contains($0.id) }
     }
 
     /// Hides the windows left behind once `arriving` ones are on screen: hidden at once, they were
@@ -299,7 +308,7 @@ final class App: NSObject, NSApplicationDelegate {
     func moveFocused(to n: Int) {
         refresh()
         guard let id = focusedWindow()?.windowID, ws.move(id, to: n) else { return }
-        switchTo(n, focusing: id)
+        switchTo(n, following: true)
     }
 
     /// Dragged from the grid: every window of that app on workspace `from` goes to `n`.
