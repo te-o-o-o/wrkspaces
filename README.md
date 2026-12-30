@@ -1,6 +1,6 @@
 <h1 align="center">wrkspaces</h1>
 <p align="center">Virtual desktops for macOS. Hidden windows always come back.</p>
-<p align="center"><sub>v0.5.1 · Swift · zero dependencies · macOS 14+ · MIT</sub></p>
+<p align="center"><sub>v0.6.0 · Swift · zero dependencies · macOS 14+ · MIT</sub></p>
 <p align="center"><a href="https://github.com/te-o-o-o/wrkspaces/releases/latest"><b>Download the latest release</b></a></p>
 <p align="center"><a href="#features">Features</a> · <a href="#install">Install</a> · <a href="#usage">Usage</a> · <a href="#development">Development</a> · <a href="docs/notes.md">Notes</a></p>
 
