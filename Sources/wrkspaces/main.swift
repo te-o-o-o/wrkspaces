@@ -32,6 +32,13 @@ final class App: NSObject, NSApplicationDelegate {
     var elements: [CGWindowID: AXUIElement] = [:]  // latest AX element of each window
     var saved: [CGWindowID: CGPoint] = [:]  // real position of each hidden window
     var lastSeen: [CGWindowID: CGPoint] = [:]  // last known position of each shown window
+    var returning: Set<CGWindowID> = []  // asked to leave the corner, not seen out of it yet
+    var leaving: Set<CGWindowID> = []  // of the workspace just left, still there until the new one shows
+    var titles: [CGWindowID: String] = [:]
+    var server: [CGWindowID: ServerWindow] = [:]  // every window, at the last look
+    var reads = AppReads()
+    var laterRefresh: DispatchWorkItem?
+    var switches = 0  // how many so far: tells an answer that comes back too late
     var lastKey = Date.distantPast  // the last ⌃N, whatever it did
     var lastFocused: CGWindowID?  // the window in front at the last focus change
     var focusWatch: (pid: pid_t, observer: AXObserver)?  // tells when the app in front changes window
@@ -66,8 +73,7 @@ final class App: NSObject, NSApplicationDelegate {
     func start() {
         started = true
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
-        recoverStrays()
-        refresh()
+        refresh()  // brings back windows left in the corner by a crash, too
         setUpStatusItem()
         switcher.grid.onPick = { [unowned self] n in
             switcher.hide()
@@ -120,13 +126,13 @@ final class App: NSObject, NSApplicationDelegate {
                 switcher.grid.selected = apps(in: ws.current).first
             }
             if switcher.isVisible {
-                // Drawn from what is known: switchTo reads every window right after.
+                // Drawn from what is known: switchTo catches up right after.
                 switcher.update(overview(refreshing: false), current: ws.current)
                 return
             }
             // Like Cmd-Tab: a quick tap shows nothing, keeping ⌃ held shows the grid.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in
-                // No read here: switchTo did it right after the switch.
+                // Drawn from what is known: switchTo catches up right after.
                 if NSEvent.modifierFlags.contains(.control) {
                     switcher.showWhileControlHeld(overview(refreshing: false), current: ws.current)
                 }
@@ -163,16 +169,27 @@ final class App: NSObject, NSApplicationDelegate {
     /// The focus landed on a window: if it lives on another workspace, go there. `inSameApp`:
     /// the app did not change (⌘`), so it may only have fallen back on that window.
     func followFocus(inSameApp: Bool = false) {
+        let before = switches
+        askFocusedWindow { [unowned self] id in
+            guard switches == before else { return }  // went elsewhere meanwhile
+            follow(id, inSameApp: inSameApp)
+        }
+    }
+
+    private func follow(_ focused: CGWindowID?, inSameApp: Bool) {
         let last = lastFocused
-        lastFocused = focusedWindow()?.windowID
-        guard let id = lastFocused, let n = ws.workspace(of: id), n != ws.current else { return }
+        lastFocused = focused
+        guard let id = focused, let n = ws.workspace(of: id), n != ws.current else { return }
         // The window in front was closed or minimized and its app passed the focus to one parked
         // elsewhere: nobody asked to leave, but typing must not go to a window out of sight.
         if inSameApp, id == last { return }  // the same news twice
-        if inSameApp, let last, !onScreenWindowIDs().contains(last) || elements[last]?.stillOurs(onScreen: { true }) == false {
+        if inSameApp, let last, serverWindows()[last]?.onScreen != true || elements[last]?.stillOurs(onScreen: { true }) == false {
             return focusOrNothing(byRecency(ws.windows(in: ws.current).filter { $0 != last }, stacking: stackingOrder()).first)
         }
-        switchTo(n, focusing: id)
+        // It just opened a window here, and still names the old one as focused: stay with the new.
+        server = serverWindows()
+        if let pid = elements[id]?.pid, unknownWindows().contains(where: { $0.pid == pid }) { return }
+        switchTo(n, following: true)
     }
 
     /// macOS only announces a change of app: a change of window inside one comes from AX, app by
@@ -180,8 +197,7 @@ final class App: NSObject, NSApplicationDelegate {
     func watchFrontmost() {
         // Never ourselves: AX would wait for an answer from the very thread that asks.
         guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid(), focusWatch?.pid != pid else { return }
-        if let old = focusWatch { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(old.observer), .defaultMode) }
-        focusWatch = nil
+        stopWatching()
         var observer: AXObserver?
         let changed: AXObserverCallback = { _, _, _, _ in
             // A closed or minimized window is still on screen when its app announces the next one:
@@ -192,46 +208,79 @@ final class App: NSObject, NSApplicationDelegate {
                 app.followFocus(inSameApp: true)
             }
         }
-        guard AXObserverCreate(pid, changed, &observer) == .success, let observer,
-              AXObserverAddNotification(observer, AXUIElementCreateApplication(pid), kAXFocusedWindowChangedNotification as CFString, nil) == .success
-        else { return }  // still launching: followLaunched tries again
+        guard AXObserverCreate(pid, changed, &observer) == .success, let observer else { return }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
         focusWatch = (pid, observer)
+        axQueue.async {  // waits for the app's answer
+            let element = AXUIElementCreateApplication(pid)
+            guard AXObserverAddNotification(observer, element, kAXFocusedWindowChangedNotification as CFString, nil) != .success else { return }
+            // Still launching (followLaunched tries again) or too slow (its next activation does).
+            DispatchQueue.main.async { [self] in if focusWatch?.observer === observer { stopWatching() } }
+        }
+    }
+
+    func stopWatching() {
+        if let old = focusWatch { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(old.observer), .defaultMode) }
+        focusWatch = nil
     }
 
     func followLaunched(_ pid: pid_t) {
         watchFrontmost()
         refresh()
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-              let id = focusedWindow()?.windowID, let n = ws.workspace(of: id), n != ws.current else { return }
-        switchTo(n, focusing: id)
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { followFocus() }
     }
 
-    /// Lands on the workspace's first app, on its last used window. `focusing`: the window that
-    /// brought us here (Cmd-Tab, AltTab, Dock, ⌃⇧N), which wins over it.
-    func switchTo(_ n: Int, focusing target: CGWindowID? = nil) {
+    /// Lands on the workspace's first app, on its last used window. `following`: a
+    /// window that has the focus already (Cmd-Tab, AltTab, Dock, ⌃⇧N). Left alone: put in front again,
+    /// it covered the one its app was just opening (a link clicked on another workspace).
+    func switchTo(_ n: Int, following: Bool = false) {
         guard n != ws.current else { return }
-        // Reading every window first was most of a switch. Now only when the window server shows
-        // one we do not know: opened since the last read, it must stay on the workspace it opened
-        // on. Otherwise switch on what we know, and read once the new workspace is on screen.
-        let fresh = !onScreenWindowIDs().subtracting(elements.keys).subtracting(notOurs).isEmpty
-        if fresh { refresh() }
+        // No app is asked anything on the way, unless the window server shows a window we do not
+        // know: opened since the last look, it must stay on the workspace it opened on.
+        server = serverWindows()
+        if !unknownWindows().isEmpty { refresh() }
+        switches += 1
         let (hide, show) = ws.switchTo(n)
-        // New windows first: they land behind the old ones (a move does not raise), which then
-        // leave and uncover them. The other way round, the bare desktop flashes in between.
+        // New windows first, the one to use in front, and only then do the old ones leave
+        // (parkLeaving): the other way round, the bare desktop flashes in between.
         show.forEach(unpark)
-        hide.forEach(park)
+        leaving.formUnion(hide)
         let first = apps(in: n).first  // the one in 1st place in the grid
-        focusOrNothing(target ?? byRecency(show.filter { elements[$0]?.pid == first }, stacking: stackingOrder()).first)
+        if !following { focusOrNothing(byRecency(show.filter { elements[$0]?.pid == first }, stacking: stackingOrder()).first) }
+        parkLeaving(once: show, until: Date() + 0.1)
         updateStatusItem()
-        if !fresh { DispatchQueue.main.async { self.refresh() } }
+        // Once the windows have moved, and not between two switches in a row.
+        laterRefresh?.cancel()
+        let later = DispatchWorkItem { [unowned self] in refresh() }
+        laterRefresh = later
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: later)
+    }
+
+    /// Opened since the last look.
+    func unknownWindows() -> [ServerWindow] {
+        server.values.filter { $0.onScreen && elements[$0.id] == nil && !notOurs.contains($0.id) }
+    }
+
+    /// Hides the windows left behind once `arriving` ones are on screen: hidden at once, they were
+    /// often gone first, and the bare desktop flashed. A slow app only holds them until `limit`.
+    func parkLeaving(once arriving: [CGWindowID], until limit: Date) {
+        let switched = switches
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.004) { [self] in
+            guard switches == switched else { return }  // left again: the next switch hides them
+            server = serverWindows()
+            if Date() < limit, arriving.contains(where: { elements[$0] != nil && visiblePosition($0) == nil }) {
+                return parkLeaving(once: arriving, until: limit)
+            }
+            // Those of the workspace shown are back already, after two switches in a row.
+            for id in leaving where ws.workspace(of: id) != ws.current { park(id) }
+            leaving = []
+        }
     }
 
     /// ⌃N on the workspace already shown: select its next app in the grid, like Cmd-Tab.
     /// Nothing moves until ⌃ is released (`focusApp`).
     func cycleApps(goingOn: Bool) {
-        // Mid-hold, step through the apps the grid already shows: reading every window again
-        // through AX is what made each press lag.
+        // Mid-hold, step through the apps the grid already shows.
         if switcher.isVisible {
             guard let pid = nextApp(switcher.grid.apps[ws.current - 1].map(\.pid), after: switcher.grid.selected) else { return }
             switcher.grid.selected = pid
@@ -248,8 +297,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     /// ⌃ released on a selected app: its last used window on this workspace comes forward.
     func focusApp(_ pid: pid_t) {
-        // No refresh: the ⌃N that showed the grid just read every window, and reading them again
-        // on release, through a browser busy loading a page, was the lag before the app came forward.
+        // No refresh: the ⌃N that showed the grid just did it.
         if let id = byRecency(ws.windows(in: ws.current).filter({ elements[$0]?.pid == pid }), stacking: stackingOrder()).first {
             focusOrNothing(id)
         }
@@ -260,7 +308,7 @@ final class App: NSObject, NSApplicationDelegate {
     func moveFocused(to n: Int) {
         refresh()
         guard let id = focusedWindow()?.windowID, ws.move(id, to: n) else { return }
-        switchTo(n, focusing: id)
+        switchTo(n, following: true)
     }
 
     /// Dragged from the grid: every window of that app on workspace `from` goes to `n`.
@@ -279,33 +327,42 @@ final class App: NSObject, NSApplicationDelegate {
     /// With no window left to focus, keystrokes would still go to the hidden one:
     /// take the focus ourselves, we have no window so typing goes nowhere.
     func focusOrNothing(_ id: CGWindowID?) {
-        if let w = id.flatMap({ elements[$0] }) { focus(w) } else { NSApp.activate() }
+        guard let id, let w = elements[id] else { return NSApp.activate() }
+        if focus(w) == .invalidUIElement, let renewed = renew(id) { focus(renewed) }
     }
 
+    /// Catches up with what happened to the windows. The window server says what is there and
+    /// where; only the apps whose windows changed are asked about them.
     func refresh() {
-        let listed = windowServerIDs()
-        guard !listed.isEmpty else { return }  // the window server not answering, not zero windows
-        let (windows, busy) = allWindows(listed: listed)
+        server = serverWindows()
+        guard !server.isEmpty else { return }  // the window server not answering, not zero windows
+        let now = ProcessInfo.processInfo.systemUptime
+        let asked = reads.due(Array(server.values), at: now)
+        let (windows, busy, unsure) = readWindows(of: asked, listed: Set(server.keys))
+        // No window listed is a clear answer only when none is on screen.
+        let showing = Set(server.values.filter(\.onScreen).map(\.pid))
+        asked.subtracting(busy).subtracting(unsure.intersection(showing)).forEach { reads.answered($0, at: now) }
         var found = windows.compactMap { w in w.windowID.map { ($0, w) } }
-        // AX misses windows now and then: an app busy, or all of them while the Mac wakes up.
-        // Forgotten, a window loses its workspace and its real place, and comes back on the
-        // current one at the fallback position. So one AX did not list is kept while the window
-        // server still has it, unless AX says it was minimized or went full screen. An app that
-        // just timed out is not asked: two more reads per window, 0.25 s each, made switches crawl.
-        // A closed window its app keeps for later (Amphetamine's settings) is still listed too,
-        // but off screen, where a parked one never is, and its element is dead.
-        // One we parked is kept whatever AX says: DBeaver (Java) lists 0 windows now and then,
-        // and forgotten, its window came back at the fallback position.
-        let read = Set(found.map(\.0))
-        lazy var onScreen = Set(stackingOrder())
         // Each tab of a native tab bar (Ghostty, Finder) is a window of its own, and only the selected
         // one is listed and on screen. The others are not windows to anyone: kept, they were counted
         // in the grid, and stayed behind on the old workspace when their window moved. An app that
         // listed nothing (DBeaver) proves nothing, and neither does a hidden one.
-        let answered = Set(windows.map(\.pid)).filter { NSRunningApplication(processIdentifier: $0)?.isHidden == false }
+        let listing = Set(windows.map(\.pid)).filter { NSRunningApplication(processIdentifier: $0)?.isHidden == false }
+        // AX misses windows now and then: an app busy, or all of them while the Mac wakes up.
+        // Forgotten, a window loses its workspace and its real place, and comes back on the
+        // current one at the fallback position. So one AX did not list is kept while the window
+        // server still has it, unless AX says it was minimized or went full screen. An app that
+        // just timed out is not asked again.
+        // A closed window its app keeps for later (Amphetamine's settings) is still there too,
+        // but off screen, where a parked one never is, and its element is dead.
+        // One we parked is kept whatever AX says: DBeaver (Java) lists 0 windows now and then,
+        // and forgotten, its window came back at the fallback position.
+        let read = Set(found.map(\.0))
         found += elements.filter { id, w in
-            !read.contains(id) && listed.contains(id) && (onScreen.contains(id) || !answered.contains(w.pid))
-                && (saved[id] != nil || busy.contains(w.pid) || w.stillOurs { onScreen.contains(id) })
+            guard !read.contains(id), let s = server[id] else { return false }
+            guard asked.contains(s.pid) else { return true }  // nothing changed
+            return (s.onScreen || !listing.contains(s.pid))
+                && (saved[id] != nil || busy.contains(s.pid) || w.stillOurs { s.onScreen })
         }.map { ($0.key, $0.value) }
         let alive = Set(found.map(\.0))
         // Windows gone because their app quit: remembered, with the workspace they had just now,
@@ -323,23 +380,23 @@ final class App: NSObject, NSApplicationDelegate {
         // In the order AX lists them, not the dictionary's: it sets the order of new arrivals.
         let elsewhere = ws.sync(found.map(\.0)) { id in
             guard let w = elements[id] else { return nil }
-            let frame = CGRect(origin: w.position ?? .zero, size: w.size ?? .zero)
+            let frame = server[id]?.frame ?? .zero
             if isHidden(frame.origin, screens: screens) { inCorner.append(id) }
             guard let app = bundleID(w.pid) else { return nil }
             defer { hasWindows.insert(w.pid) }
-            guard let m = places.claim(app: app, window: id, title: w.title, frame: frame,
+            guard let m = places.claim(app: app, window: id, title: w.readTitle().title ?? "", frame: frame,
                                        restoring: isRestoring(w.pid), appHasOtherWindows: hasWindows.contains(w.pid)) else { return nil }
             restored[id] = m.frame.origin
             return m.workspace
         }
         saved = saved.filter { elements[$0.key] != nil }
-        notOurs = onScreenWindowIDs().subtracting(elements.keys)
-        // Read here, after a switch and off its path, so parking never has to wait for an answer.
+        titles = titles.filter { elements[$0.key] != nil }
+        notOurs = Set(server.values.filter { $0.onScreen && elements[$0.id] == nil }.map(\.id))
         lastSeen = lastSeen.filter { elements[$0.key] != nil }
         for id in ws.windows(in: ws.current) where saved[id] == nil {
-            guard let w = elements[id], !busy.contains(w.pid), let p = w.position(within: 0.05), !isHidden(p, screens: screens) else { continue }
-            lastSeen[id] = p
+            if let p = visiblePosition(id) { lastSeen[id] = p }
         }
+        checkMoves()
         for id in elsewhere {
             park(id)
             // Back to its place from before, not where it reopened (the fallback, after a crash).
@@ -349,8 +406,38 @@ final class App: NSObject, NSApplicationDelegate {
         // reopened it there, on the workspace shown: nothing else would bring it back.
         for id in inCorner where ws.workspace(of: id) == ws.current {
             let p = restored[id].flatMap { isHidden($0, screens: screens) ? nil : $0 }
-            elements[id]?.setPosition(p ?? fallbackPosition())
+            callBack(id, to: p ?? fallbackPosition())
         }
+    }
+
+    /// Where the window server has a window, unless that is the parking corner.
+    func visiblePosition(_ id: CGWindowID) -> CGPoint? {
+        server[id].map(\.frame.origin).flatMap { isHidden($0, screens: screens) ? nil : $0 }
+    }
+
+    /// Moves are sent without waiting for an answer: send again those the window server does not
+    /// show. A shown window near the corner is only ours to move if we just called it back: it
+    /// may have been dragged there.
+    func checkMoves() {
+        returning = returning.filter { elements[$0] != nil && visiblePosition($0) == nil }
+        for id in returning { move(id, to: lastSeen[id] ?? fallbackPosition()) }
+        for id in saved.keys where visiblePosition(id) != nil {
+            move(id, to: hiddenCorner(screens: screens))
+        }
+    }
+
+    func move(_ id: CGWindowID, to p: CGPoint) {
+        if elements[id]?.setPosition(p) == .invalidUIElement { renew(id)?.setPosition(p) }
+    }
+
+    /// An app may hand out a new element for a window it already had, and the old one is dead:
+    /// asks it for the current ones.
+    func renew(_ id: CGWindowID) -> AXUIElement? {
+        guard let pid = elements[id]?.pid else { return nil }
+        for w in readWindows(of: [pid], listed: Set(server.keys)).windows {
+            if let id = w.windowID, elements[id] != nil { elements[id] = w }
+        }
+        return elements[id]
     }
 
     /// Just launched, or wrkspaces just started: its windows are coming back from a relaunch.
@@ -368,13 +455,21 @@ final class App: NSObject, NSApplicationDelegate {
     /// takes the first memo of its app.
     func remember() {
         snapshot = [:]
+        var slow: Set<pid_t> = []
         for n in 1...ws.count {
             for id in ws.windows(in: n) {
-                guard let w = elements[id], let app = bundleID(w.pid) else { continue }
-                // Parked: where it really is. Shown: where the refresh just before saw it, so a slow
-                // app is not asked again; only a window never seen yet is.
-                let origin = saved[id] ?? lastSeen[id] ?? w.position ?? .zero
-                snapshot[id] = Memo(app: app, window: id, title: w.title, frame: CGRect(origin: origin, size: w.size ?? .zero), workspace: n)
+                guard let w = elements[id], let app = bundleID(w.pid), let frame = server[id]?.frame else { continue }
+                // ponytail: the one thing still asked to every app, every 30 s and on quit (the window
+                // server only gives titles with the Screen Recording permission). 50 ms for a
+                // frozen app; watch the title changes if that ever shows.
+                if !slow.contains(w.pid) {
+                    let (title, timedOut) = w.readTitle()
+                    if let title { titles[id] = title }
+                    if timedOut { slow.insert(w.pid) }
+                }
+                // Parked: where it really is.
+                let origin = saved[id] ?? lastSeen[id] ?? frame.origin
+                snapshot[id] = Memo(app: app, window: id, title: titles[id] ?? "", frame: CGRect(origin: origin, size: frame.size), workspace: n)
             }
         }
         // Memos nobody claimed: kept for apps not running (back at their next launch) or still
@@ -388,30 +483,32 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     func park(_ id: CGWindowID) {
-        guard let w = elements[id] else { return }
-        // An app slow to answer (DBeaver: 0.2 s, or no answer at all) held up the switch: past 50 ms
-        // its window is taken to be where it was last seen, only wrong if it was moved since.
-        if let p = w.position(within: 0.05) ?? lastSeen[id], !isHidden(p, screens: screens) { saved[id] = p }
-        w.setPosition(hiddenCorner(screens: screens))
+        // Still in the corner when it was just called back and its app is slow to move it.
+        if let p = visiblePosition(id) ?? lastSeen[id] { saved[id] = p }
+        returning.remove(id)
+        move(id, to: hiddenCorner(screens: screens))
     }
 
     /// A window with no saved place was never parked (one followed by ⌃⇧N): leave it where it
     /// is, unless it sits in the corner anyway.
     func unpark(_ id: CGWindowID) {
-        guard let w = elements[id] else { return }
-        if let p = saved.removeValue(forKey: id) {
-            lastSeen[id] = p
-            w.setPosition(p)
-        } else if let p = w.position, isHidden(p, screens: screens) {
-            w.setPosition(fallbackPosition())
-        }
+        let p = saved.removeValue(forKey: id)
+        guard p != nil || visiblePosition(id) == nil else { return }
+        // Its place may be on a screen unplugged since: past the corner, out of sight.
+        callBack(id, to: p.flatMap { isHidden($0, screens: screens) ? nil : $0 } ?? fallbackPosition())
     }
 
-    /// Windows left in the corner by a crash: bring them back before anything else.
+    func callBack(_ id: CGWindowID, to p: CGPoint) {
+        lastSeen[id] = p
+        returning.insert(id)
+        move(id, to: p)
+    }
+
+    /// Windows still in the corner that we lost track of. Not those on their way back.
     func recoverStrays() {
-        for w in allWindows().windows {
-            if let p = w.position, isHidden(p, screens: screens) { w.setPosition(fallbackPosition()) }
-        }
+        server = serverWindows()
+        let strays = server.values.filter { $0.onScreen && !returning.contains($0.id) && isHidden($0.frame.origin, screens: screens) }
+        for w in readWindows(of: Set(strays.map(\.pid)), listed: Set(strays.map(\.id))).windows { w.setPosition(fallbackPosition()) }
     }
 
     @objc func quit() { NSApp.terminate(nil) }
@@ -422,8 +519,8 @@ final class App: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         refresh()
         if started { remember() }  // before the windows come back: parked ones are still known as such
-        saved.forEach { elements[$0.key]?.setPosition($0.value) }
-        recoverStrays()  // anything still parked that we lost track of
+        Array(saved.keys).forEach(unpark)
+        recoverStrays()
         return .terminateNow
     }
 
