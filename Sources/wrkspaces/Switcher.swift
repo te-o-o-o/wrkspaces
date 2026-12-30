@@ -145,7 +145,12 @@ final class GridView: NSView {
         set { UserDefaults.standard.set(newValue, forKey: "showShortcuts") }
     }
 
-    var apps: [[AppIcon]] = []  // per workspace, in its fixed order
+    var apps: [[AppIcon]] = [] {  // per workspace, in its fixed order
+        didSet {
+            let here = Set(apps.joined().map(\.pid))
+            drawn = drawn.filter { here.contains($0.key.pid) }
+        }
+    }
     var current = 1
     var selected: pid_t?  // app of the current tile picked by ⌃N again, focused when ⌃ is released
     var showsIcons = false
@@ -289,6 +294,29 @@ final class GridView: NSView {
     /// macOS icons carry a transparent margin of about 8 %.
     static let iconMargin: CGFloat = 0.08
 
+    private struct Drawn: Hashable { let pid: pid_t, side: CGFloat }
+    private var drawn: [Drawn: NSImage] = [:]
+    private var drawnSince = Date()
+
+    /// Scaling an app's icon down takes 0.2 to 0.5 ms, for each one on each move of the mouse: kept
+    /// at the size and in the pixels drawn.
+    // ponytail: an icon that changes while its app runs (Calendar's day, a tinted style) is up to an hour late.
+    private func drawIcon(_ app: AppIcon, in r: NSRect, fraction: CGFloat = 1) {
+        if drawnSince.timeIntervalSinceNow < -3600 { (drawn, drawnSince) = ([:], Date()) }
+        let key = Drawn(pid: app.pid, side: r.width), px = Int(r.width * 2)
+        if drawn[key] == nil, let space = CGColorSpace(name: CGColorSpace.displayP3),
+           let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+            NSGraphicsContext.current?.imageInterpolation = .high
+            app.icon.draw(in: NSRect(x: 0, y: 0, width: px, height: px))
+            NSGraphicsContext.restoreGraphicsState()
+            drawn[key] = c.makeImage().map { NSImage(cgImage: $0, size: r.size) }
+        }
+        (drawn[key] ?? app.icon).draw(in: r, from: .zero, operation: .sourceOver, fraction: fraction, respectFlipped: true, hints: nil)
+    }
+
     /// Around what shows of an icon, `d` points out of it.
     private func ring(_ icon: NSRect, _ d: CGFloat) -> NSBezierPath {
         let r = icon.insetBy(dx: icon.width * Self.iconMargin - d, dy: icon.width * Self.iconMargin - d)
@@ -427,7 +455,7 @@ final class GridView: NSView {
                 slot.stroke()
             }
             let dragged = dragAt != nil && press?.tile == i && press?.app == k
-            icons[k].icon.draw(in: at, from: .zero, operation: .sourceOver, fraction: dragged ? 0.3 : 1, respectFlipped: true, hints: nil)
+            drawIcon(icons[k], in: at, fraction: dragged ? 0.3 : 1)
             if icons[k].windows > 1, !dragged { drawCount(icons[k].windows, on: at) }
         }
     }
@@ -438,8 +466,7 @@ final class GridView: NSView {
         if showsIcons { drawSettings() }
         if let p = dragAt, let press, let k = press.app {
             let side = m.icon
-            apps[press.tile][k].icon.draw(in: NSRect(x: p.x - side / 2, y: p.y - side / 2, width: side, height: side), from: .zero,
-                                          operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            drawIcon(apps[press.tile][k], in: NSRect(x: p.x - side / 2, y: p.y - side / 2, width: side, height: side))
         }
     }
 
