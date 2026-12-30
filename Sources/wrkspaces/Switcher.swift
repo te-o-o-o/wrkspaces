@@ -106,9 +106,20 @@ final class GridView: NSView {
         let digit: CGFloat, icon: CGFloat, iconGap: CGFloat  // icon: the biggest that fits 2 rows of 4
         var tileRadius: CGFloat { radius - pad }
         static let menu = Metrics(tile: NSSize(width: 152, height: 102), gap: 8, pad: 12, radius: 22, inset: 10, digit: 13, icon: 32, iconGap: 3)
-        static let held = Metrics(tile: NSSize(width: 200, height: 132), gap: 12, pad: 16, radius: 28, inset: 14, digit: 17, icon: 40, iconGap: 5)
+        static let held = [  // small, medium, large: about a third wider each time
+            menu,
+            Metrics(tile: NSSize(width: 200, height: 132), gap: 12, pad: 16, radius: 28, inset: 14, digit: 17, icon: 40, iconGap: 5),
+            Metrics(tile: NSSize(width: 260, height: 172), gap: 16, pad: 20, radius: 36, inset: 18, digit: 22, icon: 52, iconGap: 7),
+        ]
     }
-    var m: Metrics { showsIcons ? .menu : .held }
+    var m: Metrics { showsIcons ? .menu : Metrics.held[Self.heldSize] }
+
+    static let sizeNames = ["Small", "Medium", "Large"]
+    /// Which of `Metrics.held` the grid takes while ⌃ is held.
+    static var heldSize: Int {
+        get { min(max(UserDefaults.standard.object(forKey: "heldSize") as? Int ?? 1, 0), Metrics.held.count - 1) }
+        set { UserDefaults.standard.set(newValue, forKey: "heldSize") }
+    }
 
     static let appsPerTile = 8  // two rows of 4; more shows as "+N"
     static let rowHeight: CGFloat = 36  // a setting, and the footer
@@ -119,7 +130,7 @@ final class GridView: NSView {
     var rows: CGFloat { CGFloat(max(1, (apps.count + 2) / 3)) }
     var tilesBottom: CGFloat { m.pad + m.tile.height * rows + m.gap * (rows - 1) }
     var settingsTop: CGFloat { tilesBottom + 10 }
-    var separatorY: CGFloat { settingsTop + Self.rowHeight * (openAtLogin == nil ? 2 : 3) + 6 }
+    var separatorY: CGFloat { settingsTop + Self.rowHeight * (openAtLogin == nil ? 3 : 4) + 6 }
     var footerTop: CGFloat { separatorY + 5 }
     var linesTop: CGFloat { footerTop + Self.rowHeight + 2 }
     var shortcuts: [(String, String)] { [
@@ -169,6 +180,7 @@ final class GridView: NSView {
     var onMoveApp: ((pid_t, Int, Int) -> Void)?  // pid, from, to
     var onReorderApp: ((pid_t, pid_t?, Int) -> Void)?  // pid, the app it now goes before (nil: last), workspace
     private var press: (tile: Int, app: Int?)?  // where the mouse went down in the tiles
+    private var sliding = false  // the mouse went down on the size gauge
     private var dragAt: NSPoint?  // cursor while an app icon is dragged
     private var hover: NSPoint?  // cursor over the grid, to highlight what a click would hit
 
@@ -227,6 +239,11 @@ final class GridView: NSView {
         }
         guard showsIcons else { return }
         if let style = IconStyle.allCases.first(where: { iconRect($0).contains(p) }) { onPickIcon?(style) }
+        if sliderHit.contains(p) {
+            sliding = true
+            slide(to: p)
+            return
+        }
         // Return: the new count moves everything below the tiles, `p` no longer means the same.
         for (r, n) in [(minusRect, apps.count - 1), (plusRect, apps.count + 1)] where r.contains(p) {
             if Self.counts.contains(n) { onPickCount?(n) }
@@ -243,6 +260,7 @@ final class GridView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if sliding { return slide(to: convert(event.locationInWindow, from: nil)) }
         guard press?.app != nil else { return }
         dragAt = convert(event.locationInWindow, from: nil)
         updateCursor()
@@ -252,6 +270,7 @@ final class GridView: NSView {
     override func mouseUp(with event: NSEvent) {
         defer {
             press = nil
+            sliding = false
             dragAt = nil
             hover = convert(event.locationInWindow, from: nil)
             updateCursor()
@@ -339,12 +358,23 @@ final class GridView: NSView {
     var stepperRect: NSRect { control(0, 80, 24) }
     var minusRect: NSRect { NSRect(x: stepperRect.minX, y: stepperRect.minY, width: 30, height: 24) }
     var plusRect: NSRect { NSRect(x: stepperRect.maxX - 30, y: stepperRect.minY, width: 30, height: 24) }
-    var pickerRect: NSRect { control(1, CGFloat(IconStyle.allCases.count) * 34 + 2, 28) }
+    /// The size gauge: as wide as the icon picker below it, one stop per size.
+    var sliderRect: NSRect { control(1, pickerRect.width, 24) }
+    var sliderHit: NSRect { sliderRect.insetBy(dx: -6, dy: -6) }
+    func stop(_ k: Int) -> NSPoint {
+        let r = sliderRect.insetBy(dx: 9, dy: 0)
+        return NSPoint(x: r.minX + r.width * CGFloat(k) / CGFloat(Metrics.held.count - 1), y: r.midY)
+    }
+    private func slide(to p: NSPoint) {
+        Self.heldSize = Metrics.held.indices.min { abs(stop($0).x - p.x) < abs(stop($1).x - p.x) } ?? 1
+        needsDisplay = true
+    }
+    var pickerRect: NSRect { control(2, CGFloat(IconStyle.allCases.count) * 34 + 2, 28) }
     func iconRect(_ style: IconStyle) -> NSRect {
         let k = CGFloat(IconStyle.allCases.firstIndex(of: style)!)
         return NSRect(x: pickerRect.minX + 2 + k * 34, y: pickerRect.minY + 2, width: 32, height: 24)
     }
-    var loginRect: NSRect { settingRect(2) }  // the whole line: easier to aim at than the switch
+    var loginRect: NSRect { settingRect(3) }  // the whole line: easier to aim at than the switch
 
     private func footerRect(_ x: CGFloat, _ s: String) -> NSRect { NSRect(x: x, y: footerTop, width: textWidth(s), height: Self.rowHeight) }
     var toggleRect: NSRect { footerRect(left, "Shortcuts") }
@@ -355,7 +385,7 @@ final class GridView: NSView {
     }
     var actionRect: NSRect { footerRect(versionRect.maxX, footerAction) }
     var links: [NSRect] {
-        [quitRect, toggleRect] + (openAtLogin == nil ? [] : [loginRect]) + (footerActionEnabled ? [actionRect] : []) + IconStyle.allCases.map(iconRect)
+        [quitRect, toggleRect, sliderHit] + (openAtLogin == nil ? [] : [loginRect]) + (footerActionEnabled ? [actionRect] : []) + IconStyle.allCases.map(iconRect)
             + (Self.counts.contains(apps.count - 1) ? [minusRect] : []) + (Self.counts.contains(apps.count + 1) ? [plusRect] : [])
     }
 
@@ -398,11 +428,11 @@ final class GridView: NSView {
 
     /// How many windows an app has there, from two up: ⌘` goes through them. Grey, not red: nothing to deal with.
     private func drawCount(_ n: Int, on icon: NSRect) {
-        let text = "\(n)" as NSString
-        let style: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor.white]
-        let size = text.size(withAttributes: style), width = max(14, size.width + 7)
-        let r = NSRect(x: icon.maxX + 3 - width, y: icon.maxY - 11, width: width, height: 14)
-        let pill = NSBezierPath(roundedRect: r, xRadius: 7, yRadius: 7)
+        let text = "\(n)" as NSString, z = max(1, icon.width / 40)  // follows the icons of the large grid
+        let style: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9 * z, weight: .bold), .foregroundColor: NSColor.white]
+        let size = text.size(withAttributes: style), width = max(14 * z, size.width + 7 * z)
+        let r = NSRect(x: icon.maxX + 3 * z - width, y: icon.maxY - 11 * z, width: width, height: 14 * z)
+        let pill = NSBezierPath(roundedRect: r, xRadius: 7 * z, yRadius: 7 * z)
         NSColor(white: 0.35, alpha: 1).setFill()
         pill.fill()
         NSColor(white: 0.12, alpha: 1).setStroke()  // stands out on any icon
@@ -491,7 +521,14 @@ final class GridView: NSView {
             sign.stroke()
         }
 
-        write("Menu bar icon", in: settingRect(1), Self.text, Ink.text)
+        write("Size with ⌃ held", in: settingRect(1), Self.text, Ink.text)
+        let ends = (stop(0), stop(Metrics.held.count - 1)), knob = stop(Self.heldSize)
+        write(Self.sizeNames[Self.heldSize], in: NSRect(x: left, y: sliderRect.minY, width: sliderRect.minX - 12 - left, height: 24), Self.text, Ink.dim, .right)
+        fill(NSRect(x: ends.0.x, y: knob.y - 2, width: ends.1.x - ends.0.x, height: 4), 2, Ink.line)
+        for k in Metrics.held.indices { fill(NSRect(x: stop(k).x - 4, y: knob.y - 4, width: 8, height: 8), 4, Ink.picked) }
+        fill(NSRect(x: knob.x - 9, y: knob.y - 9, width: 18, height: 18), 9, isHovered(sliderHit) || sliding ? .white : Ink.text)
+
+        write("Menu bar icon", in: settingRect(2), Self.text, Ink.text)
         fill(pickerRect, 7, Ink.tile)
         for style in IconStyle.allCases {
             let r = iconRect(style), picked = style == IconStyle.saved
@@ -509,8 +546,8 @@ final class GridView: NSView {
         }
 
         if let on = openAtLogin {
-            write("Open at login", in: settingRect(2), Self.text, Ink.text)
-            let r = control(2, 34, 20)
+            write("Open at login", in: settingRect(3), Self.text, Ink.text)
+            let r = control(3, 34, 20)
             fill(r, 10, on ? Ink.text : isHovered(loginRect) ? Ink.picked : Ink.line)
             fill(NSRect(x: on ? r.maxX - 18 : r.minX + 2, y: r.minY + 2, width: 16, height: 16), 8, on ? Ink.panel : Ink.dim)
         }
