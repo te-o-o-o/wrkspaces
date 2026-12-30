@@ -33,6 +33,7 @@ final class App: NSObject, NSApplicationDelegate {
     var saved: [CGWindowID: CGPoint] = [:]  // real position of each hidden window
     var lastSeen: [CGWindowID: CGPoint] = [:]  // last known position of each shown window
     var returning: Set<CGWindowID> = []  // asked to leave the corner, not seen out of it yet
+    var leaving: Set<CGWindowID> = []  // of the workspace just left, still there until the new one shows
     var titles: [CGWindowID: String] = [:]
     var server: [CGWindowID: ServerWindow] = [:]  // every window, at the last look
     var reads = AppReads()
@@ -236,18 +237,35 @@ final class App: NSObject, NSApplicationDelegate {
         if server.values.contains(where: { $0.onScreen && elements[$0.id] == nil && !notOurs.contains($0.id) }) { refresh() }
         switches += 1
         let (hide, show) = ws.switchTo(n)
-        // New windows first: they land behind the old ones (a move does not raise), which then
-        // leave and uncover them. The other way round, the bare desktop flashes in between.
+        // New windows first, the one to use in front, and only then do the old ones leave
+        // (parkLeaving): the other way round, the bare desktop flashes in between.
         show.forEach(unpark)
-        hide.forEach(park)
+        leaving.formUnion(hide)
         let first = apps(in: n).first  // the one in 1st place in the grid
         focusOrNothing(target ?? byRecency(show.filter { elements[$0]?.pid == first }, stacking: stackingOrder()).first)
+        parkLeaving(once: show, until: Date() + 0.1)
         updateStatusItem()
         // Once the windows have moved, and not between two switches in a row.
         laterRefresh?.cancel()
         let later = DispatchWorkItem { [unowned self] in refresh() }
         laterRefresh = later
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: later)
+    }
+
+    /// Hides the windows left behind once `arriving` ones are on screen: hidden at once, they were
+    /// often gone first, and the bare desktop flashed. A slow app only holds them until `limit`.
+    func parkLeaving(once arriving: [CGWindowID], until limit: Date) {
+        let switched = switches
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.004) { [self] in
+            guard switches == switched else { return }  // left again: the next switch hides them
+            server = serverWindows()
+            if Date() < limit, arriving.contains(where: { elements[$0] != nil && visiblePosition($0) == nil }) {
+                return parkLeaving(once: arriving, until: limit)
+            }
+            // Those of the workspace shown are back already, after two switches in a row.
+            for id in leaving where ws.workspace(of: id) != ws.current { park(id) }
+            leaving = []
+        }
     }
 
     /// ⌃N on the workspace already shown: select its next app in the grid, like Cmd-Tab.
