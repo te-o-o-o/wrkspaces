@@ -1,10 +1,12 @@
 import AppKit
 import WrkspacesCore
 
-/// One app shown in a grid tile: its icon, and its pid to move it when dragged.
+/// One app shown in a grid tile: its icon, its pid to move it when dragged, and how many
+/// windows it has there.
 struct AppIcon {
     let pid: pid_t
     let icon: NSImage
+    let windows: Int
 }
 
 /// Grid of the nine workspaces with their apps. Shown while ⌃ stays held after a workspace
@@ -333,6 +335,20 @@ final class GridView: NSView {
         return box
     }
 
+    /// How many windows an app has there, from two up: ⌘` goes through them. Grey, not red: nothing to deal with.
+    private func drawCount(_ n: Int, on icon: NSRect) {
+        let text = "\(n)" as NSString
+        let style: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .bold), .foregroundColor: NSColor.white]
+        let size = text.size(withAttributes: style), width = max(14, size.width + 7)
+        let r = NSRect(x: icon.maxX + 3 - width, y: icon.maxY - 11, width: width, height: 14)
+        let pill = NSBezierPath(roundedRect: r, xRadius: 7, yRadius: 7)
+        NSColor(white: 0.35, alpha: 1).setFill()
+        pill.fill()
+        NSColor(white: 0.12, alpha: 1).setStroke()  // stands out on any icon
+        pill.stroke()
+        text.draw(at: NSPoint(x: r.midX - size.width / 2, y: r.midY - size.height / 2), withAttributes: style)
+    }
+
     override func draw(_: NSRect) {
         // Opaque: a blur turns light grey over a bright wallpaper or a white page and the
         // numbers fade. A solid dark grey reads the same whatever is behind.
@@ -368,6 +384,7 @@ final class GridView: NSView {
                 let dragged = dragAt != nil && press?.tile == i && press?.app == k
                 icons[k].icon.draw(in: appRect(i, k), from: .zero, operation: .sourceOver, fraction: dragged ? 0.3 : 1,
                                    respectFlipped: true, hints: nil)
+                if icons[k].windows > 1, !dragged { drawCount(icons[k].windows, on: appRect(i, k)) }
             }
             if icons.count > Self.appsPerTile {
                 ("+\(icons.count - Self.appsPerTile)" as NSString).draw(at: NSPoint(x: r.maxX - 26, y: r.minY + 6), withAttributes: [

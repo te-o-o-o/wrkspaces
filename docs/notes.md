@@ -15,6 +15,9 @@
 - Shortcuts `⌃1…9` / `⌃⇧1…9` reuse the native Spaces ones: nothing to learn. Physical key codes, so they work the same on AZERTY.
 - Carbon `RegisterEventHotKey` for hotkeys: no extra permission, unlike a CGEvent tap.
 - AX messaging timeout lowered to 0.25 s so a hung app cannot freeze a switch.
+- Focus changes inside one app (⌘`) come from an `AXObserver` on the app in front, swapped on each activation. The decision waits 0.1 s: an app closing a window announces the next one while the closed one is still on screen, and following it there took us to another workspace on a plain ⌘W. In that case we stay, and focus a window of the workspace shown.
+- A native tab is a window of its own: Ghostty with 3 tabs has 3 in the window server, AX lists only the selected one, which is also the only one on screen. `refresh()` drops a window neither listed nor on screen when its app listed another one; kept, they showed as 3 windows in the grid.
+- Testing it with a small two-window app: wait 3 s after its launch (`followLaunched` pulls back to its window until then), and mind the dev build's own workspace count (`defaults read wrkspaces workspaces`).
 
 - Places survive relaunches. Window ids change when an app restarts, so a window is recognised by its id (only wrkspaces restarted), else, during the app's first 60 s, by its title, then its frame (within 2 px), then any memo of the app if it has no other window yet. Each memo is claimed once. Outside those 60 s a ⌘N window is never sent away, even with a remembered title. Saved in the defaults (`places`, `order`) on quit and every 30 s. The grid order is now keyed by bundle id and no longer forgotten when an app quits. Two windows of one app with the same title and frame may swap workspaces.
 - Updates: a click under the grid, no Sparkle. The release key (macseal-builder) is the trust: the zip must satisfy the installed app's designated requirement (`codesign --verify -R`). Downloaded by `URLSession` and unpacked by `ditto`, it carries no quarantine, so no Gatekeeper dialog (checked by hand with curl + ditto, 0.1.9 → 0.1.10, macOS 27.2.1). Off for ad-hoc builds: their requirement is a cdhash no release satisfies. A detached `sh` swaps the bundles after `quit()`, keeping the old one until the copy succeeds.
@@ -22,7 +25,6 @@
 ## Not handled yet
 
 - Multiple screens (windows are parked past all screens, but workspaces are global).
-- Focus change inside one app (⌘`) onto a parked window does not follow it.
 - i18n of the menu.
 
 ## Verified

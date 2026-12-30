@@ -33,6 +33,8 @@ final class App: NSObject, NSApplicationDelegate {
     var saved: [CGWindowID: CGPoint] = [:]  // real position of each hidden window
     var lastSeen: [CGWindowID: CGPoint] = [:]  // last known position of each shown window
     var lastKey = Date.distantPast  // the last ⌃N, whatever it did
+    var lastFocused: CGWindowID?  // the window in front at the last focus change
+    var focusWatch: (pid: pid_t, observer: AXObserver)?  // tells when the app in front changes window
     var notOurs: Set<CGWindowID> = []  // on screen at the last read but not ours (dialogs, panels…)
     var places = Places(App.savedPlaces)  // remembered windows not back yet
     var snapshot: [CGWindowID: Memo] = [:]  // the live windows at the last remember()
@@ -134,8 +136,10 @@ final class App: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
         ) { [unowned self] _ in
-            if let id = focusedWindow()?.windowID, let n = ws.workspace(of: id), n != ws.current { switchTo(n, focusing: id) }
+            followFocus()
+            watchFrontmost()
         }
+        watchFrontmost()
         // A launched app whose window is remembered on another workspace: go there with it.
         // Its windows show up over the next seconds, so look a few times.
         // ponytail: a window that takes longer gets parked on its workspace without following.
@@ -156,7 +160,47 @@ final class App: NSObject, NSApplicationDelegate {
         updater.start()
     }
 
+    /// The focus landed on a window: if it lives on another workspace, go there. `inSameApp`:
+    /// the app did not change (⌘`), so it may only have fallen back on that window.
+    func followFocus(inSameApp: Bool = false) {
+        let last = lastFocused
+        lastFocused = focusedWindow()?.windowID
+        guard let id = lastFocused, let n = ws.workspace(of: id), n != ws.current else { return }
+        // The window in front was closed or minimized and its app passed the focus to one parked
+        // elsewhere: nobody asked to leave, but typing must not go to a window out of sight.
+        if inSameApp, id == last { return }  // the same news twice
+        if inSameApp, let last, !onScreenWindowIDs().contains(last) || elements[last]?.stillOurs(onScreen: { true }) == false {
+            return focusOrNothing(byRecency(ws.windows(in: ws.current).filter { $0 != last }, stacking: stackingOrder()).first)
+        }
+        switchTo(n, focusing: id)
+    }
+
+    /// macOS only announces a change of app: a change of window inside one comes from AX, app by
+    /// app, so only the one in front is watched.
+    func watchFrontmost() {
+        // Never ourselves: AX would wait for an answer from the very thread that asks.
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, pid != getpid(), focusWatch?.pid != pid else { return }
+        if let old = focusWatch { CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(old.observer), .defaultMode) }
+        focusWatch = nil
+        var observer: AXObserver?
+        let changed: AXObserverCallback = { _, _, _, _ in
+            // A closed or minimized window is still on screen when its app announces the next one:
+            // look a bit later, to tell that from ⌘`.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                // Late news from a switch we just made would take us back where we came from.
+                guard Date().timeIntervalSince(app.lastKey) > 0.4 else { return }
+                app.followFocus(inSameApp: true)
+            }
+        }
+        guard AXObserverCreate(pid, changed, &observer) == .success, let observer,
+              AXObserverAddNotification(observer, AXUIElementCreateApplication(pid), kAXFocusedWindowChangedNotification as CFString, nil) == .success
+        else { return }  // still launching: followLaunched tries again
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
+        focusWatch = (pid, observer)
+    }
+
     func followLaunched(_ pid: pid_t) {
+        watchFrontmost()
         refresh()
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
               let id = focusedWindow()?.windowID, let n = ws.workspace(of: id), n != ws.current else { return }
@@ -254,8 +298,13 @@ final class App: NSObject, NSApplicationDelegate {
         // and forgotten, its window came back at the fallback position.
         let read = Set(found.map(\.0))
         lazy var onScreen = Set(stackingOrder())
+        // Each tab of a native tab bar (Ghostty, Finder) is a window of its own, and only the selected
+        // one is listed and on screen. The others are not windows to anyone: kept, they were counted
+        // in the grid, and stayed behind on the old workspace when their window moved. An app that
+        // listed nothing (DBeaver) proves nothing, and neither does a hidden one.
+        let answered = Set(windows.map(\.pid)).filter { NSRunningApplication(processIdentifier: $0)?.isHidden == false }
         found += elements.filter { id, w in
-            !read.contains(id) && listed.contains(id)
+            !read.contains(id) && listed.contains(id) && (onScreen.contains(id) || !answered.contains(w.pid))
                 && (saved[id] != nil || busy.contains(w.pid) || w.stillOurs { onScreen.contains(id) })
         }.map { ($0.key, $0.value) }
         let alive = Set(found.map(\.0))
@@ -497,7 +546,10 @@ final class App: NSObject, NSApplicationDelegate {
     func overview(refreshing: Bool = true) -> [[AppIcon]] {
         if refreshing { refresh() }
         return (1...ws.count).map { n in
-            apps(in: n).compactMap { pid in NSRunningApplication(processIdentifier: pid)?.icon.map { AppIcon(pid: pid, icon: $0) } }
+            let windows = Dictionary(ws.windows(in: n).compactMap { elements[$0].map { ($0.pid, 1) } }, uniquingKeysWith: +)
+            return apps(in: n).compactMap { pid in
+                NSRunningApplication(processIdentifier: pid)?.icon.map { AppIcon(pid: pid, icon: $0, windows: windows[pid] ?? 1) }
+            }
         }
     }
 
