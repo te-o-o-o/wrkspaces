@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- A slow or frozen app (DBeaver) no longer holds up the shortcuts or the grid: where windows are comes from macOS itself, and an app is only asked about its windows when they change.
+
 ## 0.5.0 (2026-12-30)
 
 ### Added
