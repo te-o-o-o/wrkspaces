@@ -4,7 +4,7 @@
 <p align="center"><a href="#features">Features</a> · <a href="#install">Install</a> · <a href="#usage">Usage</a> · <a href="#development">Development</a></p>
 
 <p align="center">
-  <img src="docs/menubar.jpg" width="560" alt="The grid opened from the menu bar icon: six workspaces with the icons of their apps, the current one in pink, and below it the number of workspaces, the menu bar icon, open at login, the version and Quit">
+  <img src="docs/menubar.jpg" width="560" alt="The grid opened from the menu bar icon: six workspaces with the icons of their apps, the current one in pink, and below it the number of workspaces, the size with ⌃ held, the menu bar icon, open at login, the version and Quit">
 </p>
 
 ## Features
@@ -14,8 +14,8 @@
 - **Follows you**: Cmd-Tab, the Dock or ``⌘` `` onto a window on another workspace takes you there.
 - **Nothing lost**: quitting, Ctrl-C or a crash puts every window back on screen.
 - **Your setup survives relaunches**: each window goes back to its workspace, and each app to its place in the grid, after wrkspaces or the app restarts, even a browser with one window on 1 and another on 3. Launching an app whose window lives elsewhere takes you there.
-- **Almost no config**: three settings under the grid, and one menu bar item with the current workspace number and a little icon: a window with eyes, a blob, a flower whose highlighted petal is the workspace, or a ring.
-- **See where everything is**: click the icon for a grid of the workspaces with their apps (up to eight per workspace, a small number on those with several windows there), click one to go there. The current workspace is in your accent color and the empty ones are just an outline. Keep `⌃` held after `⌃N` and the same grid shows up, bigger, in the middle of the screen, like Cmd-Tab. Drag an app onto another workspace to send its windows there, or onto another app of its own to reorder them. Under the grid: how many workspaces, the menu bar icon and open at login, then one line with **Shortcuts** (unfolds the list of them), the version and its update, and Quit. A right click opens the same grid.
+- **Almost no config**: four settings under the grid, and one menu bar item with the current workspace number and a little icon: a window with eyes, a blob, a flower whose highlighted petal is the workspace, or a ring.
+- **See where everything is**: click the icon for a grid of the workspaces with their apps (up to eight per workspace, a small number on those with several windows there), click one to go there. The current workspace is in your accent color and the empty ones are just an outline. Keep `⌃` held after `⌃N` and the same grid shows up in the middle of the screen, like Cmd-Tab, small, medium or large as you like. Drag an app onto another workspace to send its windows there, or onto another app of its own to reorder them. Under the grid: how many workspaces, the size of the grid shown with `⌃` held, the menu bar icon and open at login, then one line with **Shortcuts** (unfolds the list of them), the version and its update, and Quit. A right click opens the same grid.
 
 ## Install
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **Size with ⌃ held**, under the grid: small, medium or large for the grid shown in the middle of the screen.
+
 ### Changed
 
 - The grid has a new look: bigger icons in the middle of their workspace, your accent color, toned down, for the current workspace only, an outline for the empty ones, and a bigger version of it while `⌃` is held.
