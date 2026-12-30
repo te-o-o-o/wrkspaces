@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The grid has a new look: bigger icons in the middle of their workspace, your accent color, toned down, for the current workspace only, an outline for the empty ones, and a bigger version of it while `⌃` is held.
+- The number of workspaces is set with − and +, one at a time, instead of nine little numbers that looked like workspaces to go to.
+- The grid follows the mouse about three times faster.
+
 ## 0.5.1 (2026-12-30)
 
 ### Changed
