@@ -104,10 +104,19 @@ import WrkspacesCore
     #expect(order.apps(in: 2, present: ["web", "term", "mail", "chat"]) == ["mail", "term", "web", "chat"])
     order.place("term", before: nil, in: 2)
     #expect(order.apps(in: 2, present: ["term", "web", "mail", "chat"]) == ["mail", "web", "chat", "term"])
-    // mail quit and came back (a new pid, the same bundle id): same place.
+    // Back without having been opened (wrkspaces relaunched): same place.
     #expect(order.apps(in: 2, present: ["web", "chat", "term"]) == ["web", "chat", "term"])
     #expect(order.apps(in: 2, present: ["mail", "term", "web", "chat"]) == ["mail", "web", "chat", "term"])
     #expect(order.apps(in: 1, present: ["web"]) == ["web"])  // each workspace has its own order
+}
+
+@Test func anOpenedAppGoesFirst() {
+    var order = AppOrder([1: ["web", "old", "vpn", "chat"], 2: ["web", "vpn"]])
+    order.opened("vpn", in: 1)  // known here: its old place does not count
+    #expect(order.apps(in: 1, present: ["web", "chat", "vpn"]) == ["vpn", "web", "chat"])
+    order.opened("new", in: 1)
+    #expect(order.apps(in: 1, present: ["web", "chat", "vpn", "new"]) == ["new", "vpn", "web", "chat"])
+    #expect(order.apps(in: 2, present: ["web", "vpn"]) == ["web", "vpn"])  // the other workspaces do not move
 }
 
 @Test func fewerWorkspacesBringTheDroppedWindowsToTheLastOne() {

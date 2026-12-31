@@ -94,11 +94,11 @@ private func isSystemAgent(_ app: NSRunningApplication) -> Bool {
 /// `busy`: apps that timed out or were slow listing their windows. Every further read of their
 /// windows would be as slow (DBeaver: 0.2 s to list, then 0.6 s more for the reads below), so
 /// the caller keeps them as they were without asking.
-/// `unsure`: apps that listed no window, or failed to describe one. DBeaver does now and then,
-/// and every app while the Mac wakes up.
-func readWindows(of pids: Set<pid_t>, listed: Set<CGWindowID>) -> (windows: [AXUIElement], busy: Set<pid_t>, unsure: Set<pid_t>) {
-    var busy: Set<pid_t> = [], unsure: Set<pid_t> = []
-    guard !pids.isEmpty else { return ([], busy, unsure) }
+/// `described`: every window whose app told what it is, ours or not. Some are missing now and
+/// then: DBeaver lists none, and so does every app while the Mac wakes up.
+func readWindows(of pids: Set<pid_t>, listed: Set<CGWindowID>) -> (windows: [AXUIElement], busy: Set<pid_t>, described: Set<CGWindowID>) {
+    var busy: Set<pid_t> = [], described: Set<CGWindowID> = []
+    guard !pids.isEmpty else { return ([], busy, described) }
     let windows = NSWorkspace.shared.runningApplications
         // Menu bar apps (no Dock icon) count too: their real windows, like Stats' Bluetooth one,
         // belong to a workspace. Their popovers are not standard windows, the filter below drops them.
@@ -113,17 +113,15 @@ func readWindows(of pids: Set<pid_t>, listed: Set<CGWindowID>) -> (windows: [AXU
                 busy.insert(app.processIdentifier)
                 return []
             }
-            let list = v as? [AXUIElement] ?? []
-            if list.isEmpty { unsure.insert(app.processIdentifier) }
-            return list
+            return v as? [AXUIElement] ?? []
         }
         .filter {
-            guard $0.windowID.map(listed.contains) == true else { return false }
+            guard let id = $0.windowID, listed.contains(id) else { return false }
             let a = $0.attributes([kAXSubroleAttribute, kAXMinimizedAttribute, "AXFullScreen"])
-            if a.allSatisfy({ $0 == nil }) { unsure.insert($0.pid) }
+            if a[0] is String { described.insert(id) }
             return a[0] as? String == kAXStandardWindowSubrole && a[1] as? Bool != true && a[2] as? Bool != true
         }
-    return (windows, busy, unsure)
+    return (windows, busy, described)
 }
 
 /// Every normal-layer window (no menu bar, no Dock, no panels) the window server has, minimized

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- An app you open goes first on its workspace, instead of last or back to a place it had long ago.
+
+### Fixed
+
+- After the Mac restarted, some windows could stay out of every workspace until they were resized.
+
 ## 0.6.0 (2026-12-31)
 
 ### Added

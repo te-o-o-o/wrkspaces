@@ -54,8 +54,14 @@ public struct AppReads {
         return Set(due)
     }
 
-    /// `pid` gave a clear answer. One that timed out did not: it will be asked again.
-    public mutating func answered(_ pid: Int32, at now: Double) {
-        if let app = apps[pid], now - app.since >= Self.settling { apps[pid]?.settled = true }
+    /// `pid` answered in time, and told what each window in `described` is. While one it shows is
+    /// missing from them, it will be asked again: at login an app may answer before it can
+    /// describe its window, which was then ignored until its size changed (System Settings).
+    // ponytail: an app showing a window it never describes is asked every `retry` for good;
+    // give up after a few tries if a slow one ever does that.
+    public mutating func answered(_ pid: Int32, described: Set<UInt32>, at now: Double) {
+        guard let app = apps[pid], now - app.since >= Self.settling,
+              app.looks.allSatisfy({ !$0.onScreen || described.contains($0.id) }) else { return }
+        apps[pid]?.settled = true
     }
 }
