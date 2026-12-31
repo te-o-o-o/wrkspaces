@@ -10,8 +10,8 @@ func window(_ id: UInt32, of pid: Int32, x: CGFloat = 0, width: CGFloat = 800, o
 func settled() -> AppReads {
     var r = AppReads()
     _ = r.due([window(10, of: 1), window(20, of: 2)], at: 0)
-    r.answered(1, at: 5)
-    r.answered(2, at: 5)
+    r.answered(1, described: [10], at: 5)
+    r.answered(2, described: [20], at: 5)
     return r
 }
 
@@ -49,9 +49,9 @@ func settled() -> AppReads {
     var r = AppReads()
     let windows = [window(10, of: 1)]
     _ = r.due(windows, at: 0)
-    r.answered(1, at: 0.5)  // still launching: its window may not be described yet
+    r.answered(1, described: [10], at: 0.5)  // still launching: its window may not be described yet
     let soon = r.due(windows, at: 1)
-    r.answered(1, at: 4)
+    r.answered(1, described: [10], at: 4)
     let later = r.due(windows, at: 60)
     #expect(soon == [1])
     #expect(later.isEmpty)
@@ -61,7 +61,7 @@ func settled() -> AppReads {
     var r = AppReads()
     let windows = [window(10, of: 1), window(20, of: 2)]
     _ = r.due(windows, at: 0)
-    r.answered(1, at: 5)
+    r.answered(1, described: [10], at: 5)
     let atOnce = r.due(windows, at: 2)  // its windows just changed: worth waiting for
     let later = r.due(windows, at: 60)
     let rightAfter = r.due(windows, at: 61)
@@ -70,4 +70,16 @@ func settled() -> AppReads {
     #expect(later == [2])
     #expect(rightAfter.isEmpty)
     #expect(muchLater == [2])
+}
+
+@Test func aShownWindowLeftUndescribedIsAskedAboutAgain() {
+    var r = AppReads()
+    let windows = [window(10, of: 1), window(11, of: 1), window(12, of: 1, onScreen: false)]
+    _ = r.due(windows, at: 0)
+    r.answered(1, described: [10], at: 5)  // at login: 11 is there, but not described yet
+    let again = r.due(windows, at: 30)
+    r.answered(1, described: [10, 11], at: 30)  // 12 is off screen (a tab): not waited for
+    let later = r.due(windows, at: 60)
+    #expect(again == [1])
+    #expect(later.isEmpty)
 }

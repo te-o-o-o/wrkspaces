@@ -338,10 +338,8 @@ final class App: NSObject, NSApplicationDelegate {
         guard !server.isEmpty else { return }  // the window server not answering, not zero windows
         let now = ProcessInfo.processInfo.systemUptime
         let asked = reads.due(Array(server.values), at: now)
-        let (windows, busy, unsure) = readWindows(of: asked, listed: Set(server.keys))
-        // No window listed is a clear answer only when none is on screen.
-        let showing = Set(server.values.filter(\.onScreen).map(\.pid))
-        asked.subtracting(busy).subtracting(unsure.intersection(showing)).forEach { reads.answered($0, at: now) }
+        let (windows, busy, described) = readWindows(of: asked, listed: Set(server.keys))
+        asked.subtracting(busy).forEach { reads.answered($0, described: described, at: now) }
         var found = windows.compactMap { w in w.windowID.map { ($0, w) } }
         // Each tab of a native tab bar (Ghostty, Finder) is a window of its own, and only the selected
         // one is listed and on screen. The others are not windows to anyone: kept, they were counted

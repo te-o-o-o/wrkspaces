@@ -46,4 +46,6 @@
 
 - The grid panel never becomes key: hover needs a tracking area with `.activeAlways`, added in `viewDidMoveToWindow` (`updateTrackingAreas` was never called for it).
 
+- After the restart for macOS 27.3.1, System Settings, opened 2 s before wrkspaces, was on no workspace 14 minutes later although AX described it well by then. Likely cause (the first answer was not logged): an early, incomplete answer taken as final. An app is now asked again, 10 s apart at least, until every window it shows is described. Unit-tested, and one real restart on macOS 27.3.1 (2026-12-31) went well: the five windows open, System Settings among them, were all on a workspace. One good restart does not prove the cause, as it depends on timing.
+
 - macOS clamps the parked position vertically (asked for y=981, got 865–889 depending on the window): only x is reliable, hence `isHidden` checks x only.
