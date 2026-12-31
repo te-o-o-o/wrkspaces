@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- An app you open goes first on its workspace, instead of last or back to a place it had long ago.
+
 ### Fixed
 
 - After the Mac restarted, some windows could stay out of every workspace until they were resized.

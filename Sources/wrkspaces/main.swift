@@ -374,6 +374,9 @@ final class App: NSObject, NSApplicationDelegate {
         var hasWindows = Set(found.filter { ws.workspace(of: $0.0) != nil }.map(\.1.pid))
         var restored: [CGWindowID: CGPoint] = [:]
         var inCorner: [CGWindowID] = []  // new windows that opened in the parking corner
+        // The apps each workspace had, to tell one that opens there from one more window or tab.
+        let new = found.filter { ws.workspace(of: $0.0) == nil }
+        let before = new.isEmpty ? [] : (1...ws.count).map { n in Set(ws.windows(in: n).compactMap { elements[$0].map { appKey($0.pid) } }) }
         elements = Dictionary(found, uniquingKeysWith: { first, _ in first })
         // In the order AX lists them, not the dictionary's: it sets the order of new arrivals.
         let elsewhere = ws.sync(found.map(\.0)) { id in
@@ -386,6 +389,12 @@ final class App: NSObject, NSApplicationDelegate {
                                        restoring: isRestoring(w.pid), appHasOtherWindows: hasWindows.contains(w.pid)) else { return nil }
             restored[id] = m.frame.origin
             return m.workspace
+        }
+        // Not while wrkspaces itself just started: at login every app opens, and the saved order holds.
+        if Date().timeIntervalSince(startedAt) >= 60 {
+            for (id, w) in new {
+                if let n = ws.workspace(of: id), !before[n - 1].contains(appKey(w.pid)) { appOrder.opened(appKey(w.pid), in: n) }
+            }
         }
         saved = saved.filter { elements[$0.key] != nil }
         titles = titles.filter { elements[$0.key] != nil }
