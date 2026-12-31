@@ -9,6 +9,7 @@
 ### Fixed
 
 - After the Mac restarted, some windows could stay out of every workspace until they were resized.
+- An app that opens with a welcome window or a dialog in front (Music) now takes you to its workspace too.
 
 ## 0.6.0 (2026-12-31)
 
