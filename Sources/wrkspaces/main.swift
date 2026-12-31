@@ -227,7 +227,19 @@ final class App: NSObject, NSApplicationDelegate {
     func followLaunched(_ pid: pid_t) {
         watchFrontmost()
         refresh()
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { followFocus() }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+        let before = switches
+        askFocusedWindow { [unowned self] id in
+            guard switches == before else { return }  // went elsewhere meanwhile
+            follow(id, inSameApp: false)
+            // A welcome dialog has the focus (Music): it lives on no workspace, so go where the
+            // app's own window went, unless it has one here.
+            guard id.map(notOurs.contains) ?? true else { return }
+            let own = elements.filter { $0.value.pid == pid }.map(\.key)
+            guard !own.contains(where: { ws.workspace(of: $0) == ws.current }),
+                  let n = byRecency(own, stacking: stackingOrder()).first.flatMap(ws.workspace(of:)) else { return }
+            switchTo(n, following: true)
+        }
     }
 
     /// Lands on the workspace's first app, on its last used window. `following`: a
