@@ -7,7 +7,7 @@ enum IconStyle: String, CaseIterable {
     case window, blob, flower, ring
 
     static var saved: IconStyle {
-        get { UserDefaults.standard.string(forKey: "icon").flatMap(IconStyle.init) ?? .window }
+        get { UserDefaults.standard.string(forKey: "icon").flatMap(IconStyle.init) ?? .ring }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "icon") }
     }
 }
@@ -24,6 +24,16 @@ func mascot(_ style: IconStyle, workspace n: Int, of count: Int) -> NSImage {
     }
     image.isTemplate = true
     return image
+}
+
+/// Template images draw black outside the menu bar: coloured here instead.
+func tinted(_ icon: NSImage, _ color: NSColor) -> NSImage {
+    NSImage(size: icon.size, flipped: false) { r in
+        icon.draw(in: r)
+        color.set()
+        r.fill(using: .sourceAtop)
+        return true
+    }
 }
 
 private let center = NSPoint(x: 9, y: 9)

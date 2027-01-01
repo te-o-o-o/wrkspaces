@@ -53,19 +53,27 @@ final class App: NSObject, NSApplicationDelegate {
     // stays a template image that macOS tints for the menu bar.
     let updateDot = NSView()
 
+    var flashing: Timer?
+
     var started = false
+    lazy var welcome = Welcome(onOpenSettings: { [unowned self] in openAccessibilitySettings() },
+                               onRelaunch: { [unowned self] in relaunch() }, onQuit: { [unowned self] in quit() })
+    // The apps already there on the very first launch, while their windows are sorted by type.
+    var unsorted: Set<pid_t> = []
 
     func applicationDidFinishLaunching(_: Notification) {
         setUpStatusItem()
-        if AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) {
+        if AXIsProcessTrusted() {
             start()
             return
         }
-        // Without access the icon still shows, with a menu that says what to do. macOS may
+        // Without access the icon still shows, and brings that window back. macOS may
         // only report the grant to a fresh process: poll, and offer Relaunch for when it doesn't.
+        welcome.show()
         Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [unowned self] timer in
             guard AXIsProcessTrusted() else { return }
             timer.invalidate()
+            welcome.window.close()
             start()
         }
     }
@@ -73,6 +81,9 @@ final class App: NSObject, NSApplicationDelegate {
     func start() {
         started = true
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)
+        // Nothing remembered: the very first launch.
+        let first = UserDefaults.standard.object(forKey: "places") == nil
+        if first { unsorted = Set(NSWorkspace.shared.runningApplications.map(\.processIdentifier)) }
         refresh()  // brings back windows left in the corner by a crash, too
         setUpStatusItem()
         switcher.grid.onPick = { [unowned self] n in
@@ -100,6 +111,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         switcher.grid.onPickCount = { [unowned self] n in setWorkspaceCount(n) }
         switcher.grid.onToggleLogin = { [unowned self] in toggleOpenAtLogin() }
+        switcher.grid.onFlashOn = { [unowned self] in flash() }
         switcher.grid.onQuit = { [unowned self] in quit() }
         registerHotKeys { [unowned self] id in
             // All nine digits stay registered: those past the workspace count do nothing, so
@@ -164,7 +176,54 @@ final class App: NSObject, NSApplicationDelegate {
         }
         updateStatusItem()
         updater.start()
+        if first { showFirstGrid() }
     }
+
+    /// The windows were just sorted: show where they went, or they would seem lost.
+    func showFirstGrid() {
+        // The app in front may have been sent away: typing must not go to it.
+        if let id = focusedWindow()?.windowID, let n = ws.workspace(of: id), n != ws.current {
+            focusOrNothing(byRecency(ws.windows(in: ws.current), stacking: stackingOrder()).first)
+        }
+        switcher.grid.onKeepAll = { [unowned self] in keepAllOnFirst() }
+        // Apps slow to answer the first time: asked again while the grid is up.
+        for delay in [0.3, 1, 2, 3] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [self] in
+                if delay == 0.3, !switcher.isVisible, let anchor = item.button?.window?.frame {  // the icon has its place by now
+                    refreshFooter()
+                    switcher.grid.welcome = .sorted
+                    switcher.showBelow(anchor, overview(), current: ws.current)
+                } else {
+                    refresh()
+                    if switcher.isVisible { switcher.update(overview(refreshing: false), current: ws.current) }
+                }
+                if delay == 3 { unsorted = [] }
+            }
+        }
+    }
+
+    func keepAllOnFirst() {
+        unsorted = []
+        switchTo(1)
+        for n in 2...ws.count {
+            for id in ws.windows(in: n) where elements[id] != nil {
+                _ = ws.move(id, to: 1)
+                unpark(id)
+            }
+        }
+        switcher.grid.welcome = .kept
+        switcher.update(overview(refreshing: false), current: ws.current)
+    }
+
+    /// Where a window of an app there before the first launch goes.
+    func sortedWorkspace(_ pid: pid_t, _ bundleID: String) -> Int? {
+        guard unsorted.contains(pid) else { return nil }
+        let url = NSRunningApplication(processIdentifier: pid)?.bundleURL
+        return firstWorkspace(bundleID: bundleID, category: url.flatMap(Bundle.init(url:))?.infoDictionary?["LSApplicationCategoryType"] as? String,
+                              opensWeb: browsers.contains(bundleID))
+    }
+    private lazy var browsers = Set(NSWorkspace.shared.urlsForApplications(toOpen: URL(string: "https://example.com")!)
+        .compactMap { Bundle(url: $0)?.bundleIdentifier })
 
     /// The focus landed on a window: if it lives on another workspace, go there. `inSameApp`:
     /// the app did not change (⌘`), so it may only have fallen back on that window.
@@ -261,6 +320,7 @@ final class App: NSObject, NSApplicationDelegate {
         if !following { focusOrNothing(byRecency(show.filter { elements[$0]?.pid == first }, stacking: stackingOrder()).first) }
         parkLeaving(once: show, until: Date() + 0.1)
         updateStatusItem()
+        flash()
         // Once the windows have moved, and not between two switches in a row.
         laterRefresh?.cancel()
         let later = DispatchWorkItem { [unowned self] in refresh() }
@@ -401,7 +461,7 @@ final class App: NSObject, NSApplicationDelegate {
             guard let app = bundleID(w.pid) else { return nil }
             defer { hasWindows.insert(w.pid) }
             guard let m = places.claim(app: app, window: id, title: w.readTitle().title ?? "", frame: frame,
-                                       restoring: isRestoring(w.pid), appHasOtherWindows: hasWindows.contains(w.pid)) else { return nil }
+                                       restoring: isRestoring(w.pid), appHasOtherWindows: hasWindows.contains(w.pid)) else { return sortedWorkspace(w.pid, app) }
             restored[id] = m.frame.origin
             return m.workspace
         }
@@ -566,9 +626,33 @@ final class App: NSObject, NSApplicationDelegate {
         refreshFooter()
     }
 
-    func updateStatusItem() {
-        item.button?.image = mascot(IconStyle.saved, workspace: ws.current, of: ws.count)
-        item.button?.title = started ? "\(ws.current)" : "!"
+    /// On a switch, the icon and its number take the accent colour, then fade back.
+    func flash() {
+        flashing?.invalidate()
+        guard GridView.flashes, started else { return }
+        let start = Date()
+        func step() {
+            let t = (Date().timeIntervalSince(start) - 0.15) / 0.35  // full colour first, then the fade
+            guard t < 1, let button = item.button else {
+                flashing?.invalidate()
+                return updateStatusItem()
+            }
+            // The menu bar is light or dark after the wallpaper, not the system theme.
+            let plain: NSColor = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white : .black
+            updateStatusItem(NSColor.controlAccentColor.usingColorSpace(.sRGB)?.blended(withFraction: max(0, t), of: plain))
+        }
+        step()
+        flashing = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { _ in step() }
+    }
+
+    func updateStatusItem(_ color: NSColor? = nil) {
+        let icon = mascot(IconStyle.saved, workspace: ws.current, of: ws.count), text = started ? "\(ws.current)" : "!"
+        item.button?.image = color.map { tinted(icon, $0) } ?? icon
+        if let color, let font = item.button?.font {
+            item.button?.attributedTitle = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        } else {
+            item.button?.title = text
+        }
         updateDot.removeFromSuperview()
         guard updater.available != nil, let button = item.button,
               let r = (button.cell as? NSButtonCell)?.imageRect(forBounds: button.bounds) else { return }
@@ -601,17 +685,7 @@ final class App: NSObject, NSApplicationDelegate {
     /// Either click toggles the grid under the icon: everything else sits in its footer.
     @objc func statusItemClicked() {
         if !started {
-            let menu = NSMenu()
-            menu.addItem(withTitle: "wrkspaces needs Accessibility access", action: nil, keyEquivalent: "")
-            menu.addItem(withTitle: "Open Accessibility Settings…", action: #selector(openAccessibilitySettings), keyEquivalent: "").target = self
-            if Bundle.main.bundleIdentifier != nil {
-                menu.addItem(withTitle: "Relaunch wrkspaces", action: #selector(relaunch), keyEquivalent: "").target = self
-            }
-            menu.addItem(.separator())
-            menu.addItem(withTitle: "Quit wrkspaces", action: #selector(quit), keyEquivalent: "q").target = self
-            item.menu = menu
-            item.button?.performClick(nil)
-            item.menu = nil
+            welcome.show()
         } else if switcher.isVisible {
             switcher.hide()
         } else if let anchor = item.button?.window?.frame {
@@ -620,12 +694,14 @@ final class App: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc func openAccessibilitySettings() {
+    func openAccessibilitySettings() {
+        // Asking is what puts wrkspaces in the list, ready to be turned on.
+        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
 
     /// A new process sees the freshly granted access; this one may never.
-    @objc func relaunch() {
+    func relaunch() {
         let sh = Process()
         sh.executableURL = URL(fileURLWithPath: "/bin/sh")
         sh.arguments = ["-c", "sleep 0.5; open \"$0\"", Bundle.main.bundlePath]

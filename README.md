@@ -25,7 +25,7 @@
 - **Follows you.** Cmd-Tab, the Dock or ``⌘` `` onto a window on another workspace takes you there.
 - **Nothing lost.** Quitting, Ctrl-C or a crash: every window comes back on screen, after a crash at the next launch.
 - **Remembers.** Each window goes back to its workspace after wrkspaces or its app restarts, even a browser with one window on 1 and another on 3.
-- **Almost no config.** Two to nine workspaces, three grid sizes, four menu bar icons, open at login. That's all of it.
+- **Almost no config.** Two to nine workspaces, three grid sizes, four menu bar icons, a flash of color on a switch, open at login. That's all of it.
 - **Leaves macOS alone.** No SIP to disable, no tiling.
 
 ## Install
@@ -43,7 +43,7 @@ cp -R .build/wrkspaces.app /Applications/
 open /Applications/wrkspaces.app
 ```
 
-On first launch macOS asks for Accessibility access: grant it and the app starts on its own. Click the icon, then **Open at login** under the grid, to start it with your session.
+On first launch a small window takes you to the Accessibility settings: turn wrkspaces on and it starts on its own. It then sorts the windows already open by type of app (1 web and the rest, 2 code, 3 notes and office, 4 mail, chat and media) and opens the grid to show them. Drag an app to move it, or click **Keep all on 1**. This happens once: after that, windows stay where you put them. Turn on **Open at login** under the grid to start it with your session.
 
 Releases are all signed with the same key, so an update keeps the Accessibility grant. Coming from 0.1.9 or earlier, or after building it yourself (`./bundle.sh` signs ad hoc), macOS no longer recognises the app: remove it from the Accessibility list (or run `tccutil reset Accessibility io.github.te-o-o-o.wrkspaces`) and grant it again.
 

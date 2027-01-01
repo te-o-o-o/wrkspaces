@@ -5,7 +5,7 @@ This project is outside the global stack table on purpose (macOS-only app, Swift
 
 | Target | Role | Rule |
 |---|---|---|
-| `WrkspacesCore` | which window lives on which workspace, where hidden windows park, which remembered window a new one is (`Places`), which apps to ask about their windows (`AppReads`) | no AppKit, no AX: pure, unit-tested |
+| `WrkspacesCore` | which window lives on which workspace, where hidden windows park, which remembered window a new one is (`Places`), which apps to ask about their windows (`AppReads`), where apps go on the very first launch (`firstWorkspace`) | no AppKit, no AX: pure, unit-tested |
 | `wrkspaces` | AX window moves, Carbon hotkeys, menu bar item, `Updater` | thin shell over the core; the updater installs nothing that fails `codesign -R` against the installed requirement |
 
 ## Commands
@@ -31,7 +31,7 @@ This project is outside the global stack table on purpose (macOS-only app, Swift
 - Each `./bundle.sh` changes the ad-hoc signature: the Accessibility grant no longer matches. To install a local build and keep the grant, re-sign it with the release identity first: `~/workspace/projects/macseal-builder/macseal-builder sign -name te-o-o-o .build/wrkspaces.app` (its key in `~/Library/Application Support/macseal-builder/` is the CI one; `verify-update /Applications/wrkspaces.app .build/wrkspaces.app` confirms). Only an ad-hoc build needs `tccutil reset Accessibility io.github.te-o-o-o.wrkspaces`.
 - `NSWorkspace.frontmostApplication` is refreshed by our run loop, so it lags right after an app switch: ask AX (`kAXFocusedApplicationAttribute`) instead. That system-wide query can fail with `kAXErrorCannotComplete` (seen with Obsidian in front): keep the NSWorkspace fallback.
 - The grid panel never becomes key: hover needs a `.activeAlways` tracking area added in `viewDidMoveToWindow`, and the drag cursors need the private `SetsCursorInBackground` connection property (cosmetic).
-- A process started before the Accessibility grant may never see it: relaunch (the `!` menu offers it). After a rebuild the old entry stays checked but no longer matches: toggling it does nothing, remove it (− or `tccutil reset`).
+- A process started before the Accessibility grant may never see it: relaunch (the welcome window offers it). After a rebuild the old entry stays checked but no longer matches: toggling it does nothing, remove it (− or `tccutil reset`).
 - `NSApp.activate()` does work for this accessory app, but System Events' `frontmost` never reports it: check with `lsappinfo front`.
 
 ## Rules
