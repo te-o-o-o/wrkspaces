@@ -119,6 +119,14 @@ import WrkspacesCore
     #expect(order.apps(in: 2, present: ["web", "vpn"]) == ["web", "vpn"])  // the other workspaces do not move
 }
 
+@Test func aMovedAppGoesLast() {
+    var order = AppOrder([1: ["notes", "web", "chat"]])
+    order.moved("notes", to: 1, present: ["web", "chat"])  // first here once, left since
+    #expect(order.apps(in: 1, present: ["web", "chat", "notes"]) == ["web", "chat", "notes"])
+    order.moved("web", to: 1, present: ["web", "chat", "notes"])  // one more window: same place
+    #expect(order.apps(in: 1, present: ["web", "chat", "notes"]) == ["web", "chat", "notes"])
+}
+
 @Test func fewerWorkspacesBringTheDroppedWindowsToTheLastOne() {
     var ws = Workspaces<Int>(count: 9)
     ws.sync([1, 2, 3, 4])

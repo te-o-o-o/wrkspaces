@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- An app moved to another workspace goes last there, instead of back to a place it had long ago.
+
 ## 0.6.1 (2026-12-31)
 
 ### Changed
