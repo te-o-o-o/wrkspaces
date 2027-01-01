@@ -10,6 +10,7 @@
 
 ### Changed
 
+- New app icon: a stack of paper workspaces in pale blue, the one in use in coral.
 - A stack of workspaces is the default menu bar icon. One you picked yourself stays.
 
 ### Fixed
