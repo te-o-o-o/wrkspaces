@@ -7,7 +7,7 @@
 
 <!-- Drawn off screen by the app's own GridView, with sample apps. Same size within a row, so the rows line up: drag.png has the same empty strip on top as hold.png, where the zombie walks. -->
 <p align="center">
-  <img src="docs/hold.png" width="48%" alt="A pixel art zombie walking on top of the grid shown while ⌃ is held: six workspaces with the icons of their apps, the current one in pink, its picked app ringed in white">
+  <img src="docs/hold.png" width="48%" alt="A blue pixel art zombie walking on top of the grid shown while ⌃ is held: six workspaces with the icons of their apps, the current one in pink, its picked app ringed in white">
   &nbsp;
   <img src="docs/drag.png" width="48%" alt="The same grid while Photos is dragged from workspace 4 to workspace 6, which lights up">
 </p>
