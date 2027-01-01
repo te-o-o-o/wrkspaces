@@ -115,6 +115,7 @@ final class App: NSObject, NSApplicationDelegate {
         switcher.grid.onFlashOn = { [unowned self] in flash() }
         switcher.grid.onQuit = { [unowned self] in quit() }
         registerHotKeys { [unowned self] id in
+            if id == 0 { return switcher.hide() }  // Esc, while the menu is open
             // All nine digits stay registered: those past the workspace count do nothing, so
             // changing the count needs no re-registering.
             guard Int(id) % 100 <= ws.count else { return }
@@ -785,6 +786,8 @@ final class App: NSObject, NSApplicationDelegate {
 
 var onHotKey: ((UInt32) -> Void)?
 
+func hotKeyID(_ id: Int) -> EventHotKeyID { EventHotKeyID(signature: OSType(0x7772_6B73), id: UInt32(id)) }  // 'wrks'
+
 func registerHotKeys(_ handler: @escaping (UInt32) -> Void) {
     onHotKey = handler
     var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -807,8 +810,7 @@ func registerHotKeys(_ handler: @escaping (UInt32) -> Void) {
             // id n = switch to n, id 100+n = move the focused window to n
             for (mods, base) in [(controlKey, 0), (controlKey | shiftKey, 100)] {
                 var ref: EventHotKeyRef?
-                let id = EventHotKeyID(signature: OSType(0x7772_6B73), id: UInt32(base + i + 1))  // 'wrks'
-                if RegisterEventHotKey(UInt32(key), UInt32(mods), id, GetApplicationEventTarget(), 0, &ref) != noErr {
+                if RegisterEventHotKey(UInt32(key), UInt32(mods), hotKeyID(base + i + 1), GetApplicationEventTarget(), 0, &ref) != noErr {
                     print("wrkspaces: shortcut \(base == 0 ? "⌃" : "⌃⇧")\(i + 1)\(label) is taken by another app")
                 }
             }
