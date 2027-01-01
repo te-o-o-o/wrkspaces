@@ -21,7 +21,7 @@
 - **Instant.** No sliding animation, and a slow or frozen app does not hold up the switch.
 - **Nothing to learn.** `⌃1` … `⌃9`, the same shortcuts as macOS's own Spaces.
 - **See where everything is.** Keep `⌃` held after `⌃N`, or click the menu bar icon: every workspace with its apps, and a small number on those with several windows there.
-- **Drag to tidy up.** Drop an app on another workspace to send its windows there, or on another app of its own to reorder them. An app you open goes first.
+- **Drag to tidy up.** Drop an app on another workspace to send its windows there, or on another app of its own to reorder them. An app you open goes first, one you move to another workspace goes last.
 - **Follows you.** Cmd-Tab, the Dock or ``⌘` `` onto a window on another workspace takes you there.
 - **Nothing lost.** Quitting, Ctrl-C or a crash: every window comes back on screen, after a crash at the next launch.
 - **Remembers.** Each window goes back to its workspace after wrkspaces or its app restarts, even a browser with one window on 1 and another on 3.

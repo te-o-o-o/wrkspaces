@@ -319,7 +319,9 @@ final class App: NSObject, NSApplicationDelegate {
     /// stays where it is on screen, the rest of n comes around it.
     func moveFocused(to n: Int) {
         refresh()
-        guard let id = focusedWindow()?.windowID, ws.move(id, to: n) else { return }
+        guard let id = focusedWindow()?.windowID, let pid = elements[id]?.pid else { return }
+        appOrder.moved(appKey(pid), to: n, present: apps(in: n).map(appKey))  // before its window gets there
+        guard ws.move(id, to: n) else { return }
         switchTo(n, following: true)
     }
 
@@ -327,6 +329,7 @@ final class App: NSObject, NSApplicationDelegate {
     func moveApp(_ pid: pid_t, from: Int, to n: Int) {
         refresh()
         let ids = byRecency(ws.windows(in: from).filter { elements[$0]?.pid == pid }, stacking: stackingOrder())
+        appOrder.moved(appKey(pid), to: n, present: apps(in: n).map(appKey))  // before its windows get there
         for id in ids where ws.move(id, to: n) { park(id) }  // left the visible workspace
         if n == ws.current {
             ids.forEach(unpark)

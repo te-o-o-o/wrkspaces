@@ -71,7 +71,7 @@ public struct Workspaces<W: Hashable> {
 
 /// The order of the apps on each workspace, kept apart from their windows: windows come and go
 /// (one of several closed, a tab switched, wrkspaces relaunched), the app keeps its place. Only
-/// opening it moves it, to the front. Saved with the windows' places.
+/// opening it (first) or bringing it from another workspace (last) moves it. Saved with the windows' places.
 public struct AppOrder<A: Hashable> {
     public private(set) var order: [Int: [A]]
 
@@ -90,6 +90,12 @@ public struct AppOrder<A: Hashable> {
     /// `a` was just opened on workspace n: it goes first, wherever it was before.
     public mutating func opened(_ a: A, in n: Int) {
         order[n] = [a] + order[n, default: []].filter { $0 != a }
+    }
+
+    /// `a` is being moved to workspace n from another one: it goes last, not back to a place it had
+    /// there long ago, unless it already has a window there (`present`).
+    public mutating func moved(_ a: A, to n: Int, present: [A]) {
+        if !present.contains(a) { place(a, before: nil, in: n) }
     }
 
     /// Dragged in the grid: `a` goes right before `b`, or last when it is nil.
