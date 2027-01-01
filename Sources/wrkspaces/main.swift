@@ -631,7 +631,7 @@ final class App: NSObject, NSApplicationDelegate {
         refreshFooter()
     }
 
-    /// On a switch asked for, the icon and its number take the accent colour, then fade back. The stack also
+    /// On a switch asked for, the icon and its number take the colour picked, then fade back. The stack also
     /// brings the workspace picked up on top. Waits for ⌃ to be released: going through several
     /// workspaces flashes once, for the one kept, and not at all when back `from` where it started.
     func flash(from: Int? = nil) {
@@ -658,7 +658,9 @@ final class App: NSObject, NSApplicationDelegate {
             // The menu bar is light or dark after the wallpaper, not the system theme.
             let plain: NSColor = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white : .black
             let move = min(t / 0.25, 1), fade = max(0, (t - 0.25) / 0.35)
-            guard let color = NSColor.controlAccentColor.usingColorSpace(.sRGB)?.blended(withFraction: fade, of: plain) else { return }
+            var tint: NSColor?
+            button.effectiveAppearance.performAsCurrentDrawingAppearance { tint = GridView.Tint.saved.fill.usingColorSpace(.sRGB) }
+            guard let color = tint?.blended(withFraction: fade, of: plain) else { return }
             updateStatusItem(color: color, image: flashed(IconStyle.saved, workspace: ws.current, of: ws.count, color, plain: plain,
                                                           rise: still ? 1 : move * move * (3 - 2 * move)))
         }

@@ -15,7 +15,6 @@ final class Welcome: NSObject {
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.isMovableByWindowBackground = true
-        window.appearance = NSAppearance(named: .darkAqua)  // like the grid, whatever the system theme
         window.backgroundColor = GridView.Ink.panel
 
         let icon = NSImageView(image: NSApp.applicationIconImage)

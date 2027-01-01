@@ -38,8 +38,6 @@ final class Switcher {
         let cid = _CGSDefaultConnection()
         _ = CGSSetConnectionProperty(cid, cid, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        // The grid is dark whatever the system theme: keep the text light on it.
-        panel.appearance = NSAppearance(named: .darkAqua)
         panel.contentView = grid
     }
 
@@ -142,7 +140,7 @@ final class GridView: NSView {
     var rows: CGFloat { CGFloat(max(1, (apps.count + 2) / 3)) }
     var tilesBottom: CGFloat { tilesTop + m.tile.height * rows + m.gap * (rows - 1) }
     var settingsTop: CGFloat { tilesBottom + 10 }
-    var separatorY: CGFloat { settingsTop + Self.rowHeight * (openAtLogin == nil ? 4 : 5) + 6 }
+    var separatorY: CGFloat { settingsTop + Self.rowHeight * (openAtLogin == nil ? 5 : 6) + 6 }
     var footerTop: CGFloat { separatorY + 5 }
     var linesTop: CGFloat { footerTop + Self.rowHeight + 2 }
     var shortcuts: [(String, String)] { [
@@ -163,7 +161,7 @@ final class GridView: NSView {
         w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - height, width: m.pad * 2 + m.tile.width * 3 + m.gap * 2, height: height), display: true)
     }
 
-    /// Whether the menu bar icon takes the accent colour for a moment on a switch.
+    /// Whether the menu bar icon takes the colour picked for a moment on a switch.
     static var flashes: Bool {
         get { UserDefaults.standard.object(forKey: "flash") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "flash") }
@@ -263,6 +261,11 @@ final class GridView: NSView {
         guard showsIcons else { return }
         if canKeepAll, keepRect.contains(p) { return onKeepAll?() ?? () }
         if let style = IconStyle.allCases.first(where: { iconRect($0).contains(p) }) { onPickIcon?(style) }
+        if let tint = Tint.allCases.first(where: { tintRect($0).contains(p) }) {
+            Tint.saved = tint
+            if Self.flashes { onFlashOn?() }  // the menu bar icon takes it too: shown at once
+            needsDisplay = true
+        }
         if sliderHit.contains(p) {
             sliding = true
             slide(to: p)
@@ -403,8 +406,12 @@ final class GridView: NSView {
         let k = CGFloat(IconStyle.allCases.firstIndex(of: style)!)
         return NSRect(x: pickerRect.minX + 2 + k * 34, y: pickerRect.minY + 2, width: 32, height: 24)
     }
-    var flashRect: NSRect { settingRect(3) }  // the whole line: easier to aim at than the switch
-    var loginRect: NSRect { settingRect(4) }
+    func tintRect(_ tint: Tint) -> NSRect {
+        let k = CGFloat(Tint.allCases.count - Tint.allCases.firstIndex(of: tint)!)
+        return NSRect(x: right + 4 - k * 26, y: settingRect(3).midY - 13, width: 26, height: 26)
+    }
+    var flashRect: NSRect { settingRect(4) }  // the whole line: easier to aim at than the switch
+    var loginRect: NSRect { settingRect(5) }
 
     private var windowCount: Int { apps.joined().reduce(0) { $0 + $1.windows } }
     private var canKeepAll: Bool { welcome == .sorted && windowCount > 0 }
@@ -428,7 +435,7 @@ final class GridView: NSView {
     }
     var actionRect: NSRect { footerRect(versionRect.maxX, footerAction) }
     var links: [NSRect] {
-        (canKeepAll ? [keepRect] : []) + [quitRect, toggleRect, sliderHit, flashRect] + (openAtLogin == nil ? [] : [loginRect]) + (footerActionEnabled ? [actionRect] : []) + IconStyle.allCases.map(iconRect)
+        (canKeepAll ? [keepRect] : []) + [quitRect, toggleRect, sliderHit, flashRect] + (openAtLogin == nil ? [] : [loginRect]) + (footerActionEnabled ? [actionRect] : []) + IconStyle.allCases.map(iconRect) + Tint.allCases.map(tintRect)
             + (Self.counts.contains(apps.count - 1) ? [minusRect] : []) + (Self.counts.contains(apps.count + 1) ? [plusRect] : [])
     }
 
@@ -439,19 +446,43 @@ final class GridView: NSView {
 
     // Opaque colours: a blur turns light grey over a bright wallpaper or a white page and the
     // numbers fade. These read the same whatever is behind.
+    /// Sheets of paper, after the app icon: pale by day, blue-grey by night, as macOS is light or dark.
+    /// Greyed blues, to go with any wallpaper, and no colour but those of the app icons.
     enum Ink {
-        static func rgb(_ hex: Int) -> NSColor {
-            NSColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+        static func rgb(_ day: Int, _ night: Int) -> NSColor {
+            NSColor(name: nil) { look in
+                let hex = look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? night : day
+                return NSColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+            }
         }
-        static let panel = rgb(0x29282D), tile = rgb(0x3D3C42), tileHover = rgb(0x4B4A52), emptyHover = rgb(0x333238)
-        static let line = rgb(0x47464D), picked = rgb(0x66646D)
-        static let text = rgb(0xE9E8EC), dim = rgb(0xB9B7C0), faint = rgb(0x9B99A3)
+        static let panel = rgb(0xD5DEE9, 0x242A35), edge = rgb(0xE6ECF4, 0x465267)  // edge: seen on a black wallpaper
+        static let tile = rgb(0xFAFCFE, 0x384253), tileHover = rgb(0xEAF0F7, 0x465167), emptyHover = rgb(0xDFE7F0, 0x2C3341)
+        static var current: NSColor { Tint.saved.fill }  // also what is on in the settings
+        static let onCurrent = NSColor.white
+        static let line = rgb(0xB6C4D5, 0x4B576B), picked = rgb(0xB4C3D6, 0x63718A)
+        static let text = rgb(0x33435A, 0xE3E9F2), dim = rgb(0x50617A, 0xADB9CB), faint = rgb(0x6B7C94, 0x8592A6)
+        static let strong = rgb(0x1B2739, 0xFFFFFF), tag = rgb(0x5C7496, 0xC3D0E2), onTag = rgb(0xFFFFFF, 0x242A35), onWhite = rgb(0x3F5271, 0x3F5271)
+        static let amber = rgb(0x8F5300, 0xF5A524)  // `updateAmber`, darker by day to be read
     }
 
-    /// The system accent, toned down into the tile's grey: it says where you are without shouting,
-    /// and white reads on it (6:1 on pink, 3.7:1 at worst, on yellow).
-    private var accent: NSColor {
-        Ink.tile.blended(withFraction: 0.5, of: .controlAccentColor.usingColorSpace(.sRGB) ?? .controlAccentColor) ?? .controlAccentColor
+    /// The colour of the current workspace, picked under the grid: pearl, or a pastel of the same
+    /// blues. None lighter: what is drawn over it, the ring of the app picked first, is white.
+    enum Tint: String, CaseIterable {
+        case pearl, pastel, sky, lagoon
+
+        static var saved: Tint {
+            get { UserDefaults.standard.string(forKey: "tint").flatMap(Tint.init) ?? .pearl }
+            set { UserDefaults.standard.set(newValue.rawValue, forKey: "tint") }
+        }
+
+        var fill: NSColor {
+            switch self {
+            case .pearl: Ink.rgb(0x3F5271, 0x54739F)
+            case .pastel: Ink.rgb(0x7F9DCA, 0x7F9DCA)
+            case .sky: Ink.rgb(0x69A4C1, 0x69A4C1)
+            case .lagoon: Ink.rgb(0x5FAAAE, 0x5FAAAE)
+            }
+        }
     }
 
     private func fill(_ r: NSRect, _ radius: CGFloat, _ color: NSColor) {
@@ -469,28 +500,22 @@ final class GridView: NSView {
         (s as NSString).draw(in: NSRect(x: r.minX, y: r.midY - h / 2, width: r.width, height: h), withAttributes: style)
     }
 
-    /// How many windows an app has there, from two up: ⌘` goes through them. Grey, not red: nothing to deal with.
-    private func drawCount(_ n: Int, on icon: NSRect) {
-        let text = "\(n)" as NSString, z = max(1, icon.width / 40)  // follows the icons of the large grid
-        let style: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 9 * z, weight: .bold), .foregroundColor: NSColor.white]
-        let size = text.size(withAttributes: style), width = max(14 * z, size.width + 7 * z)
-        let r = NSRect(x: icon.maxX + 3 * z - width, y: icon.maxY - 11 * z, width: width, height: 14 * z)
-        let pill = NSBezierPath(roundedRect: r, xRadius: 7 * z, yRadius: 7 * z)
-        NSColor(white: 0.35, alpha: 1).setFill()
-        pill.fill()
-        NSColor(white: 0.12, alpha: 1).setStroke()  // stands out on any icon
-        pill.stroke()
-        text.draw(at: NSPoint(x: r.midX - size.width / 2, y: r.midY - size.height / 2), withAttributes: style)
+    /// How many windows an app has there, from two up: ⌘` goes through them. A flat tag astride the
+    /// bottom of the ring, drawn or not: on the app picked, tag and ring make one white shape.
+    private func drawCount(_ n: Int, under icon: NSRect, on tile: NSColor, isCurrent: Bool, ringed: Bool) {
+        let z = icon.width / 40, font = NSFont.monospacedDigitSystemFont(ofSize: max(9 * z, 8), weight: .bold), h = max(12 * z, 10)
+        let w = max(18 * z, ceil(("\(n)" as NSString).size(withAttributes: [.font: font]).width) + 8 * z)
+        let tag = NSRect(x: icon.midX - w / 2, y: icon.maxY + 1.5 - h / 2, width: w, height: h)
+        if !ringed { fill(tag.insetBy(dx: -1, dy: -1), h / 3 + 1, tile) }  // off the icon below, close in two rows
+        fill(tag, h / 3, isCurrent ? Ink.onCurrent : Ink.tag)
+        write("\(n)", in: tag, font, isCurrent ? Ink.onWhite : Ink.onTag, .center)
     }
 
     private func drawTile(_ i: Int) {
         let icons = apps[i], r = tileRect(i), isCurrent = i + 1 == current
+        let mark = isCurrent ? Ink.onCurrent : Ink.text  // what is drawn over the tile
         if isCurrent {
-            fill(r, m.tileRadius, accent)
-            NSColor.controlAccentColor.setStroke()
-            let edge = NSBezierPath(roundedRect: r.insetBy(dx: 0.75, dy: 0.75), xRadius: m.tileRadius - 0.75, yRadius: m.tileRadius - 0.75)
-            edge.lineWidth = 1.5
-            edge.stroke()
+            fill(r, m.tileRadius, Ink.current)
         } else if !icons.isEmpty {
             fill(r, m.tileRadius, isHovered(r) ? Ink.tileHover : Ink.tile)
         } else {  // empty: an outline, so that the busy ones stand out
@@ -500,12 +525,12 @@ final class GridView: NSView {
         }
         let digit = NSFont.monospacedDigitSystemFont(ofSize: m.digit, weight: .bold)
         let top = NSRect(x: r.minX + m.inset, y: r.minY + m.inset - 2, width: r.width - 2 * m.inset, height: m.digit)
-        write("\(i + 1)", in: top, digit, isCurrent ? .white : icons.isEmpty ? Ink.faint : Ink.text)
+        write("\(i + 1)", in: top, digit, isCurrent ? Ink.onCurrent : icons.isEmpty ? Ink.faint : Ink.text)
         if icons.count > Self.appsPerTile {
-            write("+\(icons.count - Self.appsPerTile)", in: top, .systemFont(ofSize: 11, weight: .medium), isCurrent ? .white : Ink.dim, .right)
+            write("+\(icons.count - Self.appsPerTile)", in: top, .systemFont(ofSize: 11, weight: .medium), isCurrent ? Ink.onCurrent : Ink.dim, .right)
         }
         if let p = dragAt, tile(at: p) == i, i != press?.tile {
-            NSColor.white.withAlphaComponent(0.6).setStroke()
+            mark.withAlphaComponent(0.6).setStroke()
             let box = NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: m.tileRadius - 1, yRadius: m.tileRadius - 1)
             box.lineWidth = 2
             box.stroke()
@@ -513,28 +538,33 @@ final class GridView: NSView {
         for k in icons.prefix(Self.appsPerTile).indices {
             let at = appRect(i, k)
             if isCurrent, icons[k].pid == selected {
-                NSColor.white.setStroke()
+                mark.setStroke()
                 let picked = ring(at, at.width * Self.iconMargin + 1.5)  // a little off the icon: white on white would not show
                 picked.lineWidth = 3
                 picked.stroke()
             } else if isHovered(at) {
-                NSColor.white.withAlphaComponent(0.25).setFill()
+                mark.withAlphaComponent(0.2).setFill()
                 ring(at, 3).fill()
             }
             if let p = dragAt, press?.tile == i, reorderSlot(at: p) == k {
-                NSColor.white.withAlphaComponent(0.6).setStroke()
+                mark.withAlphaComponent(0.6).setStroke()
                 let slot = ring(at, 2)
                 slot.lineWidth = 2
                 slot.stroke()
             }
             let dragged = dragAt != nil && press?.tile == i && press?.app == k
             drawIcon(icons[k], in: at, fraction: dragged ? 0.3 : 1)
-            if icons[k].windows > 1, !dragged { drawCount(icons[k].windows, on: at) }
+        }
+        // After all the icons: in two rows, a ring or an icon of the second would cover the tags of the first.
+        for k in icons.prefix(Self.appsPerTile).indices where icons[k].windows > 1 && !(dragAt != nil && press?.tile == i && press?.app == k) {
+            drawCount(icons[k].windows, under: appRect(i, k), on: isCurrent ? Ink.current : isHovered(r) ? Ink.tileHover : Ink.tile,
+                      isCurrent: isCurrent, ringed: isCurrent && icons[k].pid == selected)
         }
     }
 
     override func draw(_: NSRect) {
-        fill(bounds, m.radius, Ink.panel)
+        fill(bounds, m.radius, Ink.edge)
+        fill(bounds.insetBy(dx: 1, dy: 1), m.radius - 1, Ink.panel)
         for i in apps.indices { drawTile(i) }
         if showsIcons { drawSettings() }
         if let p = dragAt, let press, let k = press.app {
@@ -543,7 +573,6 @@ final class GridView: NSView {
         }
     }
 
-    /// Greys only: the accent is kept for the current workspace.
     private func drawSettings() {
         if welcome != nil {
             write(welcomeText, in: welcomeRect, Self.text, Ink.text)
@@ -573,31 +602,43 @@ final class GridView: NSView {
         write(Self.sizeNames[Self.heldSize], in: NSRect(x: left, y: sliderRect.minY, width: sliderRect.minX - 12 - left, height: 24), Self.text, Ink.dim, .right)
         fill(NSRect(x: ends.0.x, y: knob.y - 2, width: ends.1.x - ends.0.x, height: 4), 2, Ink.line)
         for k in Metrics.held.indices { fill(NSRect(x: stop(k).x - 4, y: knob.y - 4, width: 8, height: 8), 4, Ink.picked) }
-        fill(NSRect(x: knob.x - 9, y: knob.y - 9, width: 18, height: 18), 9, isHovered(sliderHit) || sliding ? .white : Ink.text)
+        fill(NSRect(x: knob.x - 9, y: knob.y - 9, width: 18, height: 18), 9, isHovered(sliderHit) || sliding ? Ink.strong : Ink.current)
 
         write("Menu bar icon", in: settingRect(2), Self.text, Ink.text)
         fill(pickerRect, 7, Ink.tile)
         for style in IconStyle.allCases {
             let r = iconRect(style), picked = style == IconStyle.saved
             if picked || isHovered(r) { fill(r, 5, picked ? Ink.picked : Ink.tileHover) }
-            let icon = tinted(mascot(style, workspace: current, of: apps.count), picked ? .white : Ink.dim)
+            let icon = tinted(mascot(style, workspace: current, of: apps.count), picked ? Ink.strong : Ink.dim)
             icon.draw(in: NSRect(x: r.midX - 8, y: r.midY - 8, width: 16, height: 16), from: .zero, operation: .sourceOver, fraction: 1,
                         respectFlipped: true, hints: nil)
         }
 
-        for (row, name, on) in [(3, "Flash on switch", Self.flashes), (4, "Open at login", openAtLogin)] as [(Int, String, Bool?)] {
+        write("Color", in: settingRect(3), Self.text, Ink.text)
+        for tint in Tint.allCases {
+            let r = tintRect(tint), picked = tint == Tint.saved
+            if picked || isHovered(r) {
+                (picked ? Ink.text : Ink.picked).setStroke()
+                let around = NSBezierPath(ovalIn: r.insetBy(dx: 2.75, dy: 2.75))
+                around.lineWidth = 1.5
+                around.stroke()
+            }
+            fill(r.insetBy(dx: 6, dy: 6), 7, tint.fill)
+        }
+
+        for (row, name, on) in [(4, "Flash on switch", Self.flashes), (5, "Open at login", openAtLogin)] as [(Int, String, Bool?)] {
             guard let on else { continue }
             write(name, in: settingRect(row), Self.text, Ink.text)
             let r = control(row, 34, 20)
-            fill(r, 10, on ? Ink.text : isHovered(settingRect(row)) ? Ink.picked : Ink.line)
-            fill(NSRect(x: on ? r.maxX - 18 : r.minX + 2, y: r.minY + 2, width: 16, height: 16), 8, on ? Ink.panel : Ink.dim)
+            fill(r, 10, on ? Ink.current : isHovered(settingRect(row)) ? Ink.picked : Ink.line)
+            fill(NSRect(x: on ? r.maxX - 18 : r.minX + 2, y: r.minY + 2, width: 16, height: 16), 8, on ? Ink.onCurrent : Ink.dim)
         }
 
         Ink.line.setFill()
         NSRect(x: left, y: separatorY, width: right - left, height: 1).fill()
         write("Shortcuts", in: toggleRect, Self.text, Self.showsShortcuts || isHovered(toggleRect) ? Ink.text : Ink.dim)
         write(versionLabel, in: versionRect, Self.text, Ink.dim)
-        write(footerAction, in: actionRect, Self.text, footerAmber ? updateAmber : footerActionEnabled && isHovered(actionRect) ? Ink.text : Ink.dim)
+        write(footerAction, in: actionRect, Self.text, footerAmber ? Ink.amber : footerActionEnabled && isHovered(actionRect) ? Ink.text : Ink.dim)
         write("Quit", in: quitRect, Self.text, isHovered(quitRect) ? Ink.text : Ink.dim)
         guard Self.showsShortcuts else { return }
         for (k, (keys, action)) in shortcuts.enumerated() {

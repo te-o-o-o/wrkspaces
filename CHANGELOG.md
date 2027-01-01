@@ -6,13 +6,16 @@
 
 - First launch: a window leads to the Accessibility permission and goes away once it is given, instead of a "!" in the menu bar that was easy to miss.
 - On the very first launch, the windows already open are sorted by type of app on workspaces 1 to 4, and the grid opens to show them. **Keep all on 1** undoes it.
-- The menu bar icon takes your accent color for a moment when you change workspace, and the new stack icon brings the workspace you pick up on top. It waits for you to let go of `⌃`, and stays still when Cmd-Tab or the Dock takes you to an app. **Flash on switch**, under the grid, turns it off.
+- **Color**, under the grid: the one of the current workspace, a dark pearl blue or one of three pastels.
+- The menu bar icon takes that color for a moment when you change workspace, and the new stack icon brings the workspace you pick up on top. It waits for you to let go of `⌃`, and stays still when Cmd-Tab or the Dock takes you to an app. **Flash on switch**, under the grid, turns it off.
 - `Esc` closes the grid opened from the menu bar icon.
 
 ### Changed
 
 - New app icon: a stack of paper workspaces in pale blue, the one in use in coral.
 - A stack of workspaces is the default menu bar icon. The ring or the flower stays if you picked it.
+- New look for the grid, after the app icon: flat sheets in blue-grey, light or dark as macOS is. It was always dark, with your accent color for the current workspace.
+- The number of windows of an app is on a small flat tag under its icon, instead of a bubble in its corner.
 
 ### Removed
 
