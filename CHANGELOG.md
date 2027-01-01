@@ -11,7 +11,11 @@
 ### Changed
 
 - New app icon: a stack of paper workspaces in pale blue, the one in use in coral.
-- A stack of workspaces is the default menu bar icon. One you picked yourself stays.
+- A stack of workspaces is the default menu bar icon. The ring or the flower stays if you picked it.
+
+### Removed
+
+- The two menu bar icons with eyes, the little window and the ghost. If you had one, you get the stack.
 
 ### Fixed
 

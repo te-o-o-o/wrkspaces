@@ -12,7 +12,7 @@
   <img src="docs/drag.png" width="48%" alt="The same grid while Photos is dragged from workspace 4 to workspace 6, which lights up">
 </p>
 <p align="center">
-  <img src="docs/menu.png" width="48%" alt="The grid opened from the menu bar icon, with nine workspaces. Below: the number of workspaces, the size with ⌃ held, the menu bar icon, open at login, the version and Quit">
+  <img src="docs/menu.png" width="48%" alt="The grid opened from the menu bar icon, with nine workspaces. Below: the number of workspaces, the size with ⌃ held, the menu bar icon, the flash on a switch, open at login, the version and Quit">
   &nbsp;
   <img src="docs/shortcuts.png" width="48%" alt="The same menu with six workspaces and its list of shortcuts unfolded">
 </p>
@@ -26,7 +26,7 @@
 - **Follows you.** Cmd-Tab, the Dock or ``⌘` `` onto a window on another workspace takes you there.
 - **Nothing lost.** Quitting, Ctrl-C or a crash: every window comes back on screen, after a crash at the next launch.
 - **Remembers.** Each window goes back to its workspace after wrkspaces or its app restarts, even a browser with one window on 1 and another on 3.
-- **Almost no config.** Two to nine workspaces, three grid sizes, five menu bar icons, a flash of color on a switch, open at login. That's all of it.
+- **Almost no config.** Two to nine workspaces, three grid sizes, three menu bar icons, a flash of color on a switch, open at login. That's all of it.
 - **Leaves macOS alone.** No SIP to disable, no tiling.
 
 ## Install

@@ -4,7 +4,7 @@ import WrkspacesCore
 /// Menu bar icons, picked under the grid. All are template images, so macOS
 /// tints them for light and dark menu bars like its own icons. They only move on a switch (`flashed`).
 enum IconStyle: String, CaseIterable {
-    case window, blob, flower, ring, stack
+    case stack, flower, ring
 
     static var saved: IconStyle {
         get { UserDefaults.standard.string(forKey: "icon").flatMap(IconStyle.init) ?? .stack }
@@ -15,11 +15,9 @@ enum IconStyle: String, CaseIterable {
 func mascot(_ style: IconStyle, workspace n: Int, of count: Int) -> NSImage {
     let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
         switch style {
-        case .window: drawWindow(n)
-        case .blob: drawBlob(n)
+        case .stack: drawStack()
         case .flower: drawFlower(n, of: count)
         case .ring: drawRing(n, of: count)
-        case .stack: drawStack()
         }
         return true
     }
@@ -49,38 +47,10 @@ func tinted(_ icon: NSImage, _ color: NSColor) -> NSImage {
 
 private let center = NSPoint(x: 9, y: 9)
 
-/// Eyes look left on workspaces 1–3, ahead on 4–6 and right on 7–9.
-private func lookOffset(_ n: Int) -> CGFloat { CGFloat((n - 1) / 3 - 1) * 1.5 }
-
 private func punch(_ draw: () -> Void) {
     NSGraphicsContext.current?.compositingOperation = .destinationOut
     draw()
     NSGraphicsContext.current?.compositingOperation = .sourceOver
-}
-
-/// A little window with eyes.
-private func drawWindow(_ n: Int) {
-    NSBezierPath(roundedRect: NSRect(x: 2, y: 2, width: 14, height: 13), xRadius: 3.5, yRadius: 3.5).fill()
-    // Hollow out the window below its title bar.
-    punch { NSBezierPath(roundedRect: NSRect(x: 3.5, y: 3.5, width: 11, height: 7.5), xRadius: 2, yRadius: 2).fill() }
-    for x in [6.5, 11.5] {
-        NSBezierPath(ovalIn: NSRect(x: x - 1.25 + lookOffset(n), y: 5.25, width: 2.5, height: 2.5)).fill()
-    }
-}
-
-/// A round blob with punched-out eyes.
-private func drawBlob(_ n: Int) {
-    let p = NSBezierPath()
-    p.move(to: NSPoint(x: 2, y: 2.5))
-    p.curve(to: NSPoint(x: 9, y: 15.5), controlPoint1: NSPoint(x: 1, y: 10), controlPoint2: NSPoint(x: 4, y: 15.5))
-    p.curve(to: NSPoint(x: 16, y: 2.5), controlPoint1: NSPoint(x: 14, y: 15.5), controlPoint2: NSPoint(x: 17, y: 10))
-    p.close()
-    p.fill()
-    punch {
-        for x in [6.5, 11.5] {
-            NSBezierPath(ovalIn: NSRect(x: x - 1.5 + lookOffset(n), y: 6, width: 3, height: 3)).fill()
-        }
-    }
 }
 
 /// One petal per workspace: 1 at the top, then clockwise. The current one is solid,
