@@ -25,7 +25,7 @@
 - **Follows you.** Cmd-Tab, the Dock or ``⌘` `` onto a window on another workspace takes you there.
 - **Nothing lost.** Quitting, Ctrl-C or a crash: every window comes back on screen, after a crash at the next launch.
 - **Remembers.** Each window goes back to its workspace after wrkspaces or its app restarts, even a browser with one window on 1 and another on 3.
-- **Almost no config.** Two to nine workspaces, three grid sizes, four menu bar icons, open at login. That's all of it.
+- **Almost no config.** Two to nine workspaces, three grid sizes, four menu bar icons, a flash of color on a switch, open at login. That's all of it.
 - **Leaves macOS alone.** No SIP to disable, no tiling.
 
 ## Install

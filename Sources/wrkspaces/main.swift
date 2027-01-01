@@ -53,6 +53,8 @@ final class App: NSObject, NSApplicationDelegate {
     // stays a template image that macOS tints for the menu bar.
     let updateDot = NSView()
 
+    var flashing: Timer?
+
     var started = false
     lazy var welcome = Welcome(onOpenSettings: { [unowned self] in openAccessibilitySettings() },
                                onRelaunch: { [unowned self] in relaunch() }, onQuit: { [unowned self] in quit() })
@@ -109,6 +111,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         switcher.grid.onPickCount = { [unowned self] n in setWorkspaceCount(n) }
         switcher.grid.onToggleLogin = { [unowned self] in toggleOpenAtLogin() }
+        switcher.grid.onFlashOn = { [unowned self] in flash() }
         switcher.grid.onQuit = { [unowned self] in quit() }
         registerHotKeys { [unowned self] id in
             // All nine digits stay registered: those past the workspace count do nothing, so
@@ -317,6 +320,7 @@ final class App: NSObject, NSApplicationDelegate {
         if !following { focusOrNothing(byRecency(show.filter { elements[$0]?.pid == first }, stacking: stackingOrder()).first) }
         parkLeaving(once: show, until: Date() + 0.1)
         updateStatusItem()
+        flash()
         // Once the windows have moved, and not between two switches in a row.
         laterRefresh?.cancel()
         let later = DispatchWorkItem { [unowned self] in refresh() }
@@ -622,9 +626,33 @@ final class App: NSObject, NSApplicationDelegate {
         refreshFooter()
     }
 
-    func updateStatusItem() {
-        item.button?.image = mascot(IconStyle.saved, workspace: ws.current, of: ws.count)
-        item.button?.title = started ? "\(ws.current)" : "!"
+    /// On a switch, the icon and its number take the accent colour, then fade back.
+    func flash() {
+        flashing?.invalidate()
+        guard GridView.flashes, started else { return }
+        let start = Date()
+        func step() {
+            let t = (Date().timeIntervalSince(start) - 0.15) / 0.35  // full colour first, then the fade
+            guard t < 1, let button = item.button else {
+                flashing?.invalidate()
+                return updateStatusItem()
+            }
+            // The menu bar is light or dark after the wallpaper, not the system theme.
+            let plain: NSColor = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white : .black
+            updateStatusItem(NSColor.controlAccentColor.usingColorSpace(.sRGB)?.blended(withFraction: max(0, t), of: plain))
+        }
+        step()
+        flashing = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { _ in step() }
+    }
+
+    func updateStatusItem(_ color: NSColor? = nil) {
+        let icon = mascot(IconStyle.saved, workspace: ws.current, of: ws.count), text = started ? "\(ws.current)" : "!"
+        item.button?.image = color.map { tinted(icon, $0) } ?? icon
+        if let color, let font = item.button?.font {
+            item.button?.attributedTitle = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+        } else {
+            item.button?.title = text
+        }
         updateDot.removeFromSuperview()
         guard updater.available != nil, let button = item.button,
               let r = (button.cell as? NSButtonCell)?.imageRect(forBounds: button.bounds) else { return }

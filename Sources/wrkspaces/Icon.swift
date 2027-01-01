@@ -26,6 +26,16 @@ func mascot(_ style: IconStyle, workspace n: Int, of count: Int) -> NSImage {
     return image
 }
 
+/// Template images draw black outside the menu bar: coloured here instead.
+func tinted(_ icon: NSImage, _ color: NSColor) -> NSImage {
+    NSImage(size: icon.size, flipped: false) { r in
+        icon.draw(in: r)
+        color.set()
+        r.fill(using: .sourceAtop)
+        return true
+    }
+}
+
 private let center = NSPoint(x: 9, y: 9)
 
 /// Eyes look left on workspaces 1–3, ahead on 4–6 and right on 7–9.

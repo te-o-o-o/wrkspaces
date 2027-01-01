@@ -133,7 +133,7 @@ final class GridView: NSView {
     var rows: CGFloat { CGFloat(max(1, (apps.count + 2) / 3)) }
     var tilesBottom: CGFloat { tilesTop + m.tile.height * rows + m.gap * (rows - 1) }
     var settingsTop: CGFloat { tilesBottom + 10 }
-    var separatorY: CGFloat { settingsTop + Self.rowHeight * (openAtLogin == nil ? 3 : 4) + 6 }
+    var separatorY: CGFloat { settingsTop + Self.rowHeight * (openAtLogin == nil ? 4 : 5) + 6 }
     var footerTop: CGFloat { separatorY + 5 }
     var linesTop: CGFloat { footerTop + Self.rowHeight + 2 }
     var shortcuts: [(String, String)] { [
@@ -152,6 +152,12 @@ final class GridView: NSView {
         let height = !showsIcons ? tilesBottom + m.pad
             : Self.showsShortcuts ? linesTop + CGFloat(shortcuts.count) * Self.lineHeight + 12 : footerTop + Self.rowHeight + 5
         w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - height, width: m.pad * 2 + m.tile.width * 3 + m.gap * 2, height: height), display: true)
+    }
+
+    /// Whether the menu bar icon takes the accent colour for a moment on a switch.
+    static var flashes: Bool {
+        get { UserDefaults.standard.object(forKey: "flash") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "flash") }
     }
 
     static var showsShortcuts: Bool {
@@ -182,6 +188,7 @@ final class GridView: NSView {
     var onFooterAction: (() -> Void)?
     var openAtLogin: Bool?  // nil: not a real .app, the setting is not shown
     var onToggleLogin: (() -> Void)?
+    var onFlashOn: (() -> Void)?  // just turned on: show what it does
     var onPickCount: ((Int) -> Void)?
     var onQuit: (() -> Void)?
     var onMoveApp: ((pid_t, Int, Int) -> Void)?  // pid, from, to
@@ -258,6 +265,11 @@ final class GridView: NSView {
             return
         }
         if footerActionEnabled, actionRect.contains(p) { onFooterAction?() }
+        if flashRect.contains(p) {
+            Self.flashes.toggle()
+            if Self.flashes { onFlashOn?() }
+            needsDisplay = true
+        }
         if openAtLogin != nil, loginRect.contains(p) { onToggleLogin?() }
         if quitRect.contains(p) { onQuit?() }
         if toggleRect.contains(p) {
@@ -382,7 +394,8 @@ final class GridView: NSView {
         let k = CGFloat(IconStyle.allCases.firstIndex(of: style)!)
         return NSRect(x: pickerRect.minX + 2 + k * 34, y: pickerRect.minY + 2, width: 32, height: 24)
     }
-    var loginRect: NSRect { settingRect(3) }  // the whole line: easier to aim at than the switch
+    var flashRect: NSRect { settingRect(3) }  // the whole line: easier to aim at than the switch
+    var loginRect: NSRect { settingRect(4) }
 
     private var windowCount: Int { apps.joined().reduce(0) { $0 + $1.windows } }
     private var canKeepAll: Bool { welcome == .sorted && windowCount > 0 }
@@ -406,7 +419,7 @@ final class GridView: NSView {
     }
     var actionRect: NSRect { footerRect(versionRect.maxX, footerAction) }
     var links: [NSRect] {
-        (canKeepAll ? [keepRect] : []) + [quitRect, toggleRect, sliderHit] + (openAtLogin == nil ? [] : [loginRect]) + (footerActionEnabled ? [actionRect] : []) + IconStyle.allCases.map(iconRect)
+        (canKeepAll ? [keepRect] : []) + [quitRect, toggleRect, sliderHit, flashRect] + (openAtLogin == nil ? [] : [loginRect]) + (footerActionEnabled ? [actionRect] : []) + IconStyle.allCases.map(iconRect)
             + (Self.counts.contains(apps.count - 1) ? [minusRect] : []) + (Self.counts.contains(apps.count + 1) ? [plusRect] : [])
     }
 
@@ -558,22 +571,16 @@ final class GridView: NSView {
         for style in IconStyle.allCases {
             let r = iconRect(style), picked = style == IconStyle.saved
             if picked || isHovered(r) { fill(r, 5, picked ? Ink.picked : Ink.tileHover) }
-            // Template images draw black outside the menu bar: tint them like text.
-            let icon = mascot(style, workspace: current, of: apps.count)
-            let tinted = NSImage(size: icon.size, flipped: false) { rr in
-                icon.draw(in: rr)
-                (picked ? NSColor.white : Ink.dim).set()
-                rr.fill(using: .sourceAtop)
-                return true
-            }
-            tinted.draw(in: NSRect(x: r.midX - 8, y: r.midY - 8, width: 16, height: 16), from: .zero, operation: .sourceOver, fraction: 1,
+            let icon = tinted(mascot(style, workspace: current, of: apps.count), picked ? .white : Ink.dim)
+            icon.draw(in: NSRect(x: r.midX - 8, y: r.midY - 8, width: 16, height: 16), from: .zero, operation: .sourceOver, fraction: 1,
                         respectFlipped: true, hints: nil)
         }
 
-        if let on = openAtLogin {
-            write("Open at login", in: settingRect(3), Self.text, Ink.text)
-            let r = control(3, 34, 20)
-            fill(r, 10, on ? Ink.text : isHovered(loginRect) ? Ink.picked : Ink.line)
+        for (row, name, on) in [(3, "Flash on switch", Self.flashes), (4, "Open at login", openAtLogin)] as [(Int, String, Bool?)] {
+            guard let on else { continue }
+            write(name, in: settingRect(row), Self.text, Ink.text)
+            let r = control(row, 34, 20)
+            fill(r, 10, on ? Ink.text : isHovered(settingRect(row)) ? Ink.picked : Ink.line)
             fill(NSRect(x: on ? r.maxX - 18 : r.minX + 2, y: r.minY + 2, width: 16, height: 16), 8, on ? Ink.panel : Ink.dim)
         }
 
