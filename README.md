@@ -14,7 +14,7 @@
 <p align="center">
   <img src="docs/menu.png" width="48%" alt="The grid opened from the menu bar icon, with nine workspaces. Below: the number of workspaces, the size with ⌃ held, the menu bar icon, the color, the flash on a switch, open at login, the version and Quit">
   &nbsp;
-  <img src="docs/shortcuts.png" width="48%" alt="The same menu in dark mode, with six workspaces and its list of shortcuts unfolded">
+  <img src="docs/shortcuts.png" width="48%" alt="The same menu in dark mode, with six workspaces and its shortcuts unfolded as four small tiles">
 </p>
 
 ## Features

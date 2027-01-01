@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- The shortcuts under the grid are four small tiles with their keys, instead of a list. They unfold from the last line of the settings, and the version and **Quit** always stay at the bottom.
+
 ## 0.7.0 (2027-01-02)
 
 ### Added
