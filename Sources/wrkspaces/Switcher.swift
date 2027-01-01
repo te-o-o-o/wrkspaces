@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import WrkspacesCore
 
 /// One app shown in a grid tile: its icon, its pid to move it when dragged, and how many
@@ -21,6 +22,7 @@ final class Switcher {
     let grid = GridView(frame: NSRect(x: 0, y: 0, width: 300, height: 300))  // sized by fit() on show
     private var poll: Timer?
     private var outsideClick: Any?
+    private var escape: EventHotKeyRef?
     var onReleaseOnApp: ((pid_t) -> Void)?  // ⌃ released with an app selected
 
     var isVisible: Bool { panel.isVisible }
@@ -61,7 +63,7 @@ final class Switcher {
     }
 
     /// Under the menu bar icon, with the settings below the grid: click a workspace
-    /// to go there, anywhere outside to close.
+    /// to go there, anywhere outside or Esc to close.
     func showBelow(_ anchor: NSRect, _ apps: [[AppIcon]], current: Int) {
         update(apps, current: current)
         grid.showsIcons = true
@@ -72,6 +74,11 @@ final class Switcher {
         }
         panel.setFrameOrigin(NSPoint(x: x, y: anchor.minY - panel.frame.height - 6))
         panel.orderFrontRegardless()
+        // The panel never has the keyboard: Esc is a shortcut (id 0) while it is open, and only then,
+        // so that it does not reach the app behind and works there again once closed.
+        if escape == nil {
+            RegisterEventHotKey(UInt32(kVK_Escape), 0, hotKeyID(0), GetApplicationEventTarget(), 0, &escape)
+        }
         // A global monitor only sees clicks in other apps: exactly "outside the grid". The menu
         // bar icon counts as another app here, so skip it: its own click toggles the grid, and
         // closing on mouse down would reopen it on mouse up.
@@ -85,6 +92,8 @@ final class Switcher {
         poll = nil
         if let m = outsideClick { NSEvent.removeMonitor(m) }
         outsideClick = nil
+        if let escape { UnregisterEventHotKey(escape) }
+        escape = nil
         grid.leave()
         grid.selected = nil
         grid.welcome = nil
