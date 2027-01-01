@@ -2,12 +2,12 @@ import AppKit
 import WrkspacesCore
 
 /// Menu bar icons, picked under the grid. All are template images, so macOS
-/// tints them for light and dark menu bars like its own icons, and none is animated.
+/// tints them for light and dark menu bars like its own icons. They only move on a switch (`flashed`).
 enum IconStyle: String, CaseIterable {
-    case window, blob, flower, ring
+    case window, blob, flower, ring, stack
 
     static var saved: IconStyle {
-        get { UserDefaults.standard.string(forKey: "icon").flatMap(IconStyle.init) ?? .ring }
+        get { UserDefaults.standard.string(forKey: "icon").flatMap(IconStyle.init) ?? .stack }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "icon") }
     }
 }
@@ -19,11 +19,22 @@ func mascot(_ style: IconStyle, workspace n: Int, of count: Int) -> NSImage {
         case .blob: drawBlob(n)
         case .flower: drawFlower(n, of: count)
         case .ring: drawRing(n, of: count)
+        case .stack: drawStack()
         }
         return true
     }
     image.isTemplate = true
     return image
+}
+
+/// The icon during a switch: in `color`, fading back to `plain`. The stack moves too: `rise` goes from 0 to 1
+/// as the workspace picked comes up on top.
+func flashed(_ style: IconStyle, workspace n: Int, of count: Int, _ color: NSColor, plain: NSColor, rise: CGFloat) -> NSImage {
+    guard style == .stack else { return tinted(mascot(style, workspace: n, of: count), color) }
+    return NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+        drawStack(rise: rise, picked: color, others: plain)
+        return true
+    }
 }
 
 /// Template images draw black outside the menu bar: coloured here instead.
@@ -98,6 +109,29 @@ private func drawRing(_ n: Int, of count: Int) {
         p.lineWidth = i < n ? 3 : 1
         p.lineCapStyle = .round
         p.stroke()
+    }
+}
+
+/// Three floors, the top one in use: one per workspace would blur from 7 up. The one picked goes up
+/// while the last one goes down: they pass each other where they overlap, so the swap does not show.
+private func drawStack(rise t: CGFloat = 1, picked: NSColor = .black, others: NSColor = .black) {
+    let low: CGFloat = 4.6, step: CGFloat = 4.4
+    let up = (y: low + step * (1 + t), color: picked)
+    let down = (y: low + step * (2 - t), color: others.withAlphaComponent(1 - 0.4 * t))
+    for floor in [(y: low, color: others.withAlphaComponent(0.35))] + (t < 0.5 ? [up, down] : [down, up]) {
+        let corners = [NSPoint(x: 9, y: floor.y + 3.7), NSPoint(x: 16.5, y: floor.y), NSPoint(x: 9, y: floor.y - 3.7), NSPoint(x: 1.5, y: floor.y)]
+        let p = NSBezierPath()
+        p.move(to: NSPoint(x: (corners[3].x + corners[0].x) / 2, y: (corners[3].y + corners[0].y) / 2))
+        for i in 0..<4 { p.appendArc(from: corners[i], to: corners[(i + 1) % 4], radius: 1.1) }
+        p.close()
+        punch {  // a gap all around, or the floors would run into one another
+            NSColor.black.set()
+            p.lineWidth = 2
+            p.stroke()
+            p.fill()
+        }
+        floor.color.setFill()
+        p.fill()
     }
 }
 
