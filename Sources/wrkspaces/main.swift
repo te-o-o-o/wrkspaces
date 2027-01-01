@@ -626,28 +626,32 @@ final class App: NSObject, NSApplicationDelegate {
         refreshFooter()
     }
 
-    /// On a switch, the icon and its number take the accent colour, then fade back.
+    /// On a switch, the icon and its number take the accent colour, then fade back. The stack also
+    /// brings the workspace picked up on top.
     func flash() {
         flashing?.invalidate()
         guard GridView.flashes, started else { return }
-        let start = Date()
+        let start = Date(), still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         func step() {
-            let t = (Date().timeIntervalSince(start) - 0.15) / 0.35  // full colour first, then the fade
-            guard t < 1, let button = item.button else {
+            let t = Date().timeIntervalSince(start)
+            guard t < 0.6, let button = item.button else {
                 flashing?.invalidate()
                 return updateStatusItem()
             }
             // The menu bar is light or dark after the wallpaper, not the system theme.
             let plain: NSColor = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .white : .black
-            updateStatusItem(NSColor.controlAccentColor.usingColorSpace(.sRGB)?.blended(withFraction: max(0, t), of: plain))
+            let move = min(t / 0.25, 1), fade = max(0, (t - 0.25) / 0.35)
+            guard let color = NSColor.controlAccentColor.usingColorSpace(.sRGB)?.blended(withFraction: fade, of: plain) else { return }
+            updateStatusItem(color: color, image: flashed(IconStyle.saved, workspace: ws.current, of: ws.count, color, plain: plain,
+                                                          rise: still ? 1 : move * move * (3 - 2 * move)))
         }
         step()
-        flashing = Timer.scheduledTimer(withTimeInterval: 1 / 30, repeats: true) { _ in step() }
+        flashing = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { _ in step() }
     }
 
-    func updateStatusItem(_ color: NSColor? = nil) {
-        let icon = mascot(IconStyle.saved, workspace: ws.current, of: ws.count), text = started ? "\(ws.current)" : "!"
-        item.button?.image = color.map { tinted(icon, $0) } ?? icon
+    func updateStatusItem(color: NSColor? = nil, image: NSImage? = nil) {
+        let text = started ? "\(ws.current)" : "!"
+        item.button?.image = image ?? mascot(IconStyle.saved, workspace: ws.current, of: ws.count)
         if let color, let font = item.button?.font {
             item.button?.attributedTitle = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
         } else {

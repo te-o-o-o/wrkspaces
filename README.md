@@ -1,3 +1,4 @@
+<p align="center"><img src="docs/logo.png" width="160" alt="Three floors of paper in pale blue, stacked; the white one on top has four cells, one of them in coral"></p>
 <h1 align="center">wrkspaces</h1>
 <p align="center">Virtual desktops for macOS. Hidden windows always come back.</p>
 <p align="center"><sub>v0.6.1 · Swift · zero dependencies · macOS 14+ · MIT</sub></p>
@@ -6,7 +7,7 @@
 
 <!-- Drawn off screen by the app's own GridView, with sample apps. Same size within a row, so the rows line up: drag.png has the same empty strip on top as hold.png, where the zombie walks. -->
 <p align="center">
-  <img src="docs/hold.png" width="48%" alt="A pixel art zombie walking on top of the grid shown while ⌃ is held: six workspaces with the icons of their apps, the current one in pink, its picked app ringed in white">
+  <img src="docs/hold.png" width="48%" alt="A blue pixel art zombie walking on top of the grid shown while ⌃ is held: six workspaces with the icons of their apps, the current one in pink, its picked app ringed in white">
   &nbsp;
   <img src="docs/drag.png" width="48%" alt="The same grid while Photos is dragged from workspace 4 to workspace 6, which lights up">
 </p>
@@ -25,7 +26,7 @@
 - **Follows you.** Cmd-Tab, the Dock or ``⌘` `` onto a window on another workspace takes you there.
 - **Nothing lost.** Quitting, Ctrl-C or a crash: every window comes back on screen, after a crash at the next launch.
 - **Remembers.** Each window goes back to its workspace after wrkspaces or its app restarts, even a browser with one window on 1 and another on 3.
-- **Almost no config.** Two to nine workspaces, three grid sizes, four menu bar icons, a flash of color on a switch, open at login. That's all of it.
+- **Almost no config.** Two to nine workspaces, three grid sizes, five menu bar icons, a flash of color on a switch, open at login. That's all of it.
 - **Leaves macOS alone.** No SIP to disable, no tiling.
 
 ## Install
