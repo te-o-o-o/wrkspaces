@@ -7,7 +7,7 @@ enum IconStyle: String, CaseIterable {
     case window, blob, flower, ring
 
     static var saved: IconStyle {
-        get { UserDefaults.standard.string(forKey: "icon").flatMap(IconStyle.init) ?? .window }
+        get { UserDefaults.standard.string(forKey: "icon").flatMap(IconStyle.init) ?? .ring }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "icon") }
     }
 }
