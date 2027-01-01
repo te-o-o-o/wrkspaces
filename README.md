@@ -1,3 +1,4 @@
+<p align="center"><img src="docs/logo.png" width="160" alt="Three floors of paper in pale blue, stacked; the white one on top has four cells, one of them in coral"></p>
 <h1 align="center">wrkspaces</h1>
 <p align="center">Virtual desktops for macOS. Hidden windows always come back.</p>
 <p align="center"><sub>v0.6.1 · Swift · zero dependencies · macOS 14+ · MIT</sub></p>
