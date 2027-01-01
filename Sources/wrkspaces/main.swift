@@ -54,6 +54,7 @@ final class App: NSObject, NSApplicationDelegate {
     let updateDot = NSView()
 
     var flashing: Timer?
+    var heldFrom: Int?  // the workspace shown when ⌃ went down, until the flash
 
     var started = false
     lazy var welcome = Welcome(onOpenSettings: { [unowned self] in openAccessibilitySettings() },
@@ -311,6 +312,7 @@ final class App: NSObject, NSApplicationDelegate {
         server = serverWindows()
         if !unknownWindows().isEmpty { refresh() }
         switches += 1
+        let from = ws.current
         let (hide, show) = ws.switchTo(n)
         // New windows first, the one to use in front, and only then do the old ones leave
         // (parkLeaving): the other way round, the bare desktop flashes in between.
@@ -320,7 +322,7 @@ final class App: NSObject, NSApplicationDelegate {
         if !following { focusOrNothing(byRecency(show.filter { elements[$0]?.pid == first }, stacking: stackingOrder()).first) }
         parkLeaving(once: show, until: Date() + 0.1)
         updateStatusItem()
-        flash()
+        if !following { flash(from: from) }  // going from app to app, it went off all the time
         // Once the windows have moved, and not between two switches in a row.
         laterRefresh?.cancel()
         let later = DispatchWorkItem { [unowned self] in refresh() }
@@ -381,8 +383,10 @@ final class App: NSObject, NSApplicationDelegate {
         refresh()
         guard let id = focusedWindow()?.windowID, let pid = elements[id]?.pid else { return }
         appOrder.moved(appKey(pid), to: n, present: apps(in: n).map(appKey))  // before its window gets there
+        let from = ws.current
         guard ws.move(id, to: n) else { return }
         switchTo(n, following: true)
+        flash(from: from)
     }
 
     /// Dragged from the grid: every window of that app on workspace `from` goes to `n`.
@@ -626,14 +630,26 @@ final class App: NSObject, NSApplicationDelegate {
         refreshFooter()
     }
 
-    /// On a switch, the icon and its number take the accent colour, then fade back. The stack also
-    /// brings the workspace picked up on top.
-    func flash() {
+    /// On a switch asked for, the icon and its number take the accent colour, then fade back. The stack also
+    /// brings the workspace picked up on top. Waits for ⌃ to be released: going through several
+    /// workspaces flashes once, for the one kept, and not at all when back `from` where it started.
+    func flash(from: Int? = nil) {
         flashing?.invalidate()
         guard GridView.flashes, started else { return }
-        let start = Date(), still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        heldFrom = heldFrom ?? from
+        var start: Date?
+        let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         func step() {
-            let t = Date().timeIntervalSince(start)
+            if start == nil {
+                guard !NSEvent.modifierFlags.contains(.control) else { return }
+                defer { heldFrom = nil }
+                guard heldFrom != ws.current else {
+                    flashing?.invalidate()
+                    return
+                }
+                start = Date()
+            }
+            let t = Date().timeIntervalSince(start!)
             guard t < 0.6, let button = item.button else {
                 flashing?.invalidate()
                 return updateStatusItem()
@@ -645,7 +661,6 @@ final class App: NSObject, NSApplicationDelegate {
             updateStatusItem(color: color, image: flashed(IconStyle.saved, workspace: ws.current, of: ws.count, color, plain: plain,
                                                           rise: still ? 1 : move * move * (3 - 2 * move)))
         }
-        step()
         flashing = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { _ in step() }
     }
 
