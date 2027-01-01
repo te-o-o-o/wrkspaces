@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- First launch: a window leads to the Accessibility permission and goes away once it is given, instead of a "!" in the menu bar that was easy to miss.
+- On the very first launch, the windows already open are sorted by type of app on workspaces 1 to 4, and the grid opens to show them. **Keep all on 1** undoes it.
+
 ### Fixed
 
 - An app moved to another workspace goes last there, instead of back to a place it had long ago.

@@ -43,7 +43,7 @@ cp -R .build/wrkspaces.app /Applications/
 open /Applications/wrkspaces.app
 ```
 
-On first launch macOS asks for Accessibility access: grant it and the app starts on its own. Click the icon, then **Open at login** under the grid, to start it with your session.
+On first launch a small window takes you to the Accessibility settings: turn wrkspaces on and it starts on its own. It then sorts the windows already open by type of app (1 web and the rest, 2 code, 3 notes and office, 4 mail, chat and media) and opens the grid to show them. Drag an app to move it, or click **Keep all on 1**. This happens once: after that, windows stay where you put them. Turn on **Open at login** under the grid to start it with your session.
 
 Releases are all signed with the same key, so an update keeps the Accessibility grant. Coming from 0.1.9 or earlier, or after building it yourself (`./bundle.sh` signs ad hoc), macOS no longer recognises the app: remove it from the Accessibility list (or run `tccutil reset Accessibility io.github.te-o-o-o.wrkspaces`) and grant it again.
 
