@@ -14,7 +14,7 @@
 <p align="center">
   <img src="docs/menu.png" width="48%" alt="The grid opened from the menu bar icon, with nine workspaces. Below: the number of workspaces, the size with ⌃ held, the menu bar icon, the color, the flash on a switch, open at login, the version and Quit">
   &nbsp;
-  <img src="docs/shortcuts.png" width="48%" alt="The same menu in dark mode, with six workspaces and its shortcuts unfolded as four small tiles">
+  <img src="docs/shortcuts.png" width="48%" alt="The same menu in dark mode, with six workspaces and its shortcuts unfolded as six small tiles">
 </p>
 
 ## Features
@@ -54,6 +54,7 @@ Releases are all signed with the same key, so an update keeps the Accessibility 
 |---|---|
 | `⌃1` … `⌃9` | go to workspace N; again to pick one of its apps: a quick double tap is the second, `⌃` held shows the grid |
 | `⌃⇧1` … `⌃⇧9` | take the focused window to workspace N, and go there with it |
+| `⌃` + the key left of `1` | go back to the previous window, even on another workspace; again to return. That key is `` ` `` on a US keyboard, `<` or `@` with a French layout |
 | `⌃` or `⌃⇧` + keypad `1` … `9` | same as above, from the numeric keypad |
 
 The current workspace is in the color picked under the grid, the empty ones are just an outline. The grid is light or dark, as macOS is. A right click on the menu bar icon opens the same grid. So does opening the app again. `Esc` or a click outside closes it.

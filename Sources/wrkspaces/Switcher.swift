@@ -140,15 +140,16 @@ final class GridView: NSView {
     var rows: CGFloat { CGFloat(max(1, (apps.count + 2) / 3)) }
     var tilesBottom: CGFloat { tilesTop + m.tile.height * rows + m.gap * (rows - 1) }
     var settingsTop: CGFloat { tilesBottom + 10 }
-    var separatorY: CGFloat { toggleRect.maxY + 6 + (Self.showsShortcuts ? Self.shortcutHeight + 2 : 0) }
+    var separatorY: CGFloat { toggleRect.maxY + 6 + (Self.showsShortcuts ? 2 * Self.shortcutHeight + m.gap + 2 : 0) }
     var footerTop: CGFloat { separatorY + 5 }
     /// A shortcut is made of keys, SF Symbols or text, each on its cap, and of plain words.
     private enum Key { case symbol(String), cap(String), word(String) }
     private var shortcuts: [(String, [Key])] {
         let control = Key.symbol("control"), digit = Key.cap("1–\(apps.count)")
-        return [("Go there", [control, digit]), ("Send a window", [control, .symbol("shift"), digit]),
-                ("See this grid", [.word("hold"), control]), ("Move an app", [.word("drag it")])]
+        return [("Go there", [control, digit]), ("Send a window", [control, .symbol("shift"), digit]), ("Previous window", [control, .cap(previousKey)]),
+                ("See this grid", [.word("hold"), control]), ("Pick an app", [control, digit, .word("again")]), ("Move an app", [.word("drag it")])]
     }
+    var previousKey = "`"  // what the key left of 1 says
 
     /// Sizes the panel to what the grid shows. Its top stays put: the panel hangs from the menu bar.
     func fit() {
@@ -175,7 +176,7 @@ final class GridView: NSView {
         }
     }
     var current = 1
-    var selected: pid_t?  // app of the current tile picked by ⌃N again, focused when ⌃ is released
+    var selected: pid_t?  // app of the current tile picked by ⌃N again or gone back to, focused when ⌃ is released
     var showsIcons = false
     /// The first launch: the windows were just sorted by type, or all kept on 1. Nil ever after.
     enum Welcome { case sorted, kept }
@@ -409,10 +410,10 @@ final class GridView: NSView {
     var flashRect: NSRect { settingRect(4) }  // the whole line: easier to aim at than the switch
     var loginRect: NSRect { settingRect(5) }
     var toggleRect: NSRect { settingRect(openAtLogin == nil ? 5 : 6) }
-    /// As wide together as the workspaces above.
+    /// Two lines of three, each as wide as the workspace above.
     private func shortcutRect(_ k: Int) -> NSRect {
-        let n = CGFloat(shortcuts.count), width = (bounds.width - 2 * m.pad - (n - 1) * m.gap) / n
-        return NSRect(x: m.pad + CGFloat(k) * (width + m.gap), y: toggleRect.maxY, width: width, height: Self.shortcutHeight)
+        NSRect(x: m.pad + CGFloat(k % 3) * (m.tile.width + m.gap), y: toggleRect.maxY + CGFloat(k / 3) * (Self.shortcutHeight + m.gap),
+               width: m.tile.width, height: Self.shortcutHeight)
     }
 
     private var windowCount: Int { apps.joined().reduce(0) { $0 + $1.windows } }

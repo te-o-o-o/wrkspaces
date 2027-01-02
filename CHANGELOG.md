@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- `⌃` and the key left of `1` (`<` or `@` in French, `` ` `` in English) go back to the previous window, even on another workspace. Again to return. Windows only crossed on the way (`⌃1` `⌃2` `⌃3`) do not count.
+
+### Changed
+
+- The shortcuts in the menu take two lines: going back to the previous window and picking an app joined them.
+
 ### Fixed
 
 - Two copies of wrkspaces never run together anymore, such as the one in the disk image and the one in Applications: the last one opened takes over, and the windows of the other come back first.

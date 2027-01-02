@@ -41,6 +41,7 @@ final class App: NSObject, NSApplicationDelegate {
     var switches = 0  // how many so far: tells an answer that comes back too late
     var lastKey = Date.distantPast  // the last ⌃N, whatever it did
     var lastFocused: CGWindowID?  // the window in front at the last focus change
+    var recents = Recents<CGWindowID>()
     var focusWatch: (pid: pid_t, observer: AXObserver)?  // tells when the app in front changes window
     var notOurs: Set<CGWindowID> = []  // on screen at the last read but not ours (dialogs, panels…)
     var places = Places(App.savedPlaces)  // remembered windows not back yet
@@ -117,6 +118,7 @@ final class App: NSObject, NSApplicationDelegate {
         switcher.grid.onQuit = { [unowned self] in quit() }
         registerHotKeys { [unowned self] id in
             if id == 0 { return switcher.hide() }  // Esc, while the menu is open
+            if id == previousID { return goBack() }
             // All nine digits stay registered: those past the workspace count do nothing, so
             // changing the count needs no re-registering.
             guard Int(id) % 100 <= ws.count else { return }
@@ -140,18 +142,7 @@ final class App: NSObject, NSApplicationDelegate {
                 // The first app is lit, as it is the one in front: ⌃N once more goes to the second.
                 switcher.grid.selected = apps(in: ws.current).first
             }
-            if switcher.isVisible {
-                // Drawn from what is known: switchTo catches up right after.
-                switcher.update(overview(refreshing: false), current: ws.current)
-                return
-            }
-            // Like Cmd-Tab: a quick tap shows nothing, keeping ⌃ held shows the grid.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in
-                // Drawn from what is known: switchTo catches up right after.
-                if NSEvent.modifierFlags.contains(.control) {
-                    switcher.showWhileControlHeld(overview(refreshing: false), current: ws.current)
-                }
-            }
+            showGridIfHeld()
         }
         // Cmd-Tab or a Dock click onto a window parked elsewhere: follow it.
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -161,6 +152,9 @@ final class App: NSObject, NSApplicationDelegate {
             watchFrontmost()
         }
         watchFrontmost()
+        askFocusedWindow { [unowned self] id in  // the one in front already: the first to go back to
+            if let id, ws.workspace(of: id) == ws.current { recents.focused(id, at: now) }
+        }
         // A launched app whose window is remembered on another workspace: go there with it.
         // Its windows show up over the next seconds, so look a few times.
         // ponytail: a window that takes longer gets parked on its workspace without following.
@@ -180,6 +174,36 @@ final class App: NSObject, NSApplicationDelegate {
         updateStatusItem()
         updater.start()
         if first { showFirstGrid() }
+    }
+
+    /// Like Cmd-Tab: a quick tap shows nothing, keeping ⌃ held shows the grid.
+    func showGridIfHeld() {
+        // Drawn from what is known: switchTo catches up right after.
+        if switcher.isVisible { return switcher.update(overview(refreshing: false), current: ws.current) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [self] in
+            if NSEvent.modifierFlags.contains(.control) {
+                switcher.showWhileControlHeld(overview(refreshing: false), current: ws.current)
+            }
+        }
+    }
+
+    var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    /// ⌃ and the key left of 1: the window used before this one, wherever it is. Again: back here.
+    func goBack() {
+        lastKey = Date()
+        // Off screen: closed but kept by its app, minimized, hidden (⌘H) or a tab not shown. A parked
+        // window never is.
+        server = serverWindows()
+        guard let id = recents.previous(where: { elements[$0] != nil && server[$0]?.onScreen == true }),
+              let n = ws.workspace(of: id) else { return }
+        if switcher.isVisible {  // before the windows move, as for ⌃N
+            switcher.grid.current = n
+            switcher.grid.display()
+        }
+        if n == ws.current { focusOrNothing(id) } else { switchTo(n, onto: id) }
+        switcher.grid.selected = elements[id]?.pid
+        showGridIfHeld()
     }
 
     /// The windows were just sorted: show where they went, or they would seem lost.
@@ -241,7 +265,8 @@ final class App: NSObject, NSApplicationDelegate {
     private func follow(_ focused: CGWindowID?, inSameApp: Bool) {
         let last = lastFocused
         lastFocused = focused
-        guard let id = focused, let n = ws.workspace(of: id), n != ws.current else { return }
+        guard let id = focused, let n = ws.workspace(of: id) else { return }
+        guard n != ws.current else { return recents.focused(id, at: now) }
         // The window in front was closed or minimized and its app passed the focus to one parked
         // elsewhere: nobody asked to leave, but typing must not go to a window out of sight.
         if inSameApp, id == last { return }  // the same news twice
@@ -251,6 +276,7 @@ final class App: NSObject, NSApplicationDelegate {
         // It just opened a window here, and still names the old one as focused: stay with the new.
         server = serverWindows()
         if let pid = elements[id]?.pid, unknownWindows().contains(where: { $0.pid == pid }) { return }
+        recents.focused(id, at: now)
         switchTo(n, following: true)
     }
 
@@ -304,10 +330,10 @@ final class App: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Lands on the workspace's first app, on its last used window. `following`: a
+    /// Lands on `onto`, or the last used window of the workspace's first app. `following`: a
     /// window that has the focus already (Cmd-Tab, AltTab, Dock, ⌃⇧N). Left alone: put in front again,
     /// it covered the one its app was just opening (a link clicked on another workspace).
-    func switchTo(_ n: Int, following: Bool = false) {
+    func switchTo(_ n: Int, following: Bool = false, onto: CGWindowID? = nil) {
         guard n != ws.current else { return }
         // No app is asked anything on the way, unless the window server shows a window we do not
         // know: opened since the last look, it must stay on the workspace it opened on.
@@ -321,7 +347,7 @@ final class App: NSObject, NSApplicationDelegate {
         show.forEach(unpark)
         leaving.formUnion(hide)
         let first = apps(in: n).first  // the one in 1st place in the grid
-        if !following { focusOrNothing(byRecency(show.filter { elements[$0]?.pid == first }, stacking: stackingOrder()).first) }
+        if !following { focusOrNothing(onto ?? byRecency(show.filter { elements[$0]?.pid == first }, stacking: stackingOrder()).first) }
         parkLeaving(once: show, until: Date() + 0.1)
         updateStatusItem()
         if !following { flash(from: from) }  // going from app to app, it went off all the time
@@ -408,7 +434,11 @@ final class App: NSObject, NSApplicationDelegate {
     /// With no window left to focus, keystrokes would still go to the hidden one:
     /// take the focus ourselves, we have no window so typing goes nowhere.
     func focusOrNothing(_ id: CGWindowID?) {
-        guard let id, let w = elements[id] else { return NSApp.activate() }
+        guard let id, let w = elements[id] else {
+            recents.focused(nil, at: now)
+            return NSApp.activate()
+        }
+        recents.focused(id, at: now)
         if focus(w) == .invalidUIElement, let renewed = renew(id) { focus(renewed) }
     }
 
@@ -693,6 +723,7 @@ final class App: NSObject, NSApplicationDelegate {
     func refreshFooter() {
         let u = updater, grid = switcher.grid
         grid.version = u.version
+        grid.previousKey = previousKeyLabel()  // the layout may have changed
         (grid.footerAction, grid.footerActionEnabled, grid.footerAmber) =
             if let r = u.available {
                 u.installing ? ("Updating to \(r.version)…", false, true)
@@ -797,6 +828,27 @@ var onHotKey: ((UInt32) -> Void)?
 
 func hotKeyID(_ id: Int) -> EventHotKeyID { EventHotKeyID(signature: OSType(0x7772_6B73), id: UInt32(id)) }  // 'wrks'
 
+let previousID: UInt32 = 200
+
+/// The key left of 1, `<` or `@` in French, "`" in English. By its place, like the digits: its code
+/// depends on the keyboard, and on ISO ones the other code is the key next to the left Shift.
+// ponytail: read once, for the keyboard last typed on; register again on a change if someone
+// plugs in one of the other kind.
+let previousKey = KBGetLayoutType(Int16(LMGetKbdType())) == PhysicalKeyboardLayoutType(kKeyboardISO) ? kVK_ISO_Section : kVK_ANSI_Grave
+
+/// What is written on it, in the current layout.
+func previousKeyLabel() -> String {
+    guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+          let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return "`" }
+    let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
+    var dead: UInt32 = 0, length = 0, chars = [UniChar](repeating: 0, count: 4)
+    data.withUnsafeBytes {
+        _ = UCKeyTranslate($0.bindMemory(to: UCKeyboardLayout.self).baseAddress!, UInt16(previousKey), UInt16(kUCKeyActionDisplay), 0,
+                           UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, chars.count, &length, &chars)
+    }
+    return length > 0 ? String(utf16CodeUnits: chars, count: length) : "`"
+}
+
 func registerHotKeys(_ handler: @escaping (UInt32) -> Void) {
     onHotKey = handler
     var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -814,6 +866,10 @@ func registerHotKeys(_ handler: @escaping (UInt32) -> Void) {
         (" (keypad)", [kVK_ANSI_Keypad1, kVK_ANSI_Keypad2, kVK_ANSI_Keypad3, kVK_ANSI_Keypad4, kVK_ANSI_Keypad5,
                        kVK_ANSI_Keypad6, kVK_ANSI_Keypad7, kVK_ANSI_Keypad8, kVK_ANSI_Keypad9]),
     ]
+    var back: EventHotKeyRef?
+    if RegisterEventHotKey(UInt32(previousKey), UInt32(controlKey), hotKeyID(Int(previousID)), GetApplicationEventTarget(), 0, &back) != noErr {
+        print("wrkspaces: shortcut ⌃\(previousKeyLabel()) is taken by another app")
+    }
     for (label, keys) in rows {
         for (i, key) in keys.enumerated() {
             // id n = switch to n, id 100+n = move the focused window to n
