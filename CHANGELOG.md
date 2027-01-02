@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Two copies of wrkspaces never run together anymore, such as the one in the disk image and the one in Applications: the last one opened takes over, and the windows of the other come back first.
+- Opening wrkspaces while it already runs shows the grid, or the permission window if it still waits for it. Nothing happened before.
+
+
 ## 0.8.0 (2027-01-02)
 
 ### Added
