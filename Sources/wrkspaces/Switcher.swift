@@ -403,8 +403,8 @@ final class GridView: NSView {
         return NSRect(x: pickerRect.minX + 2 + k * 34, y: pickerRect.minY + 2, width: 32, height: 24)
     }
     func tintRect(_ tint: Tint) -> NSRect {
-        let k = CGFloat(Tint.allCases.count - Tint.allCases.firstIndex(of: tint)!)
-        return NSRect(x: right + 4 - k * 26, y: settingRect(3).midY - 13, width: 26, height: 26)
+        let k = CGFloat(Tint.allCases.count - Tint.allCases.firstIndex(of: tint)!), x = right + 4 - k * 26, y = settingRect(3).midY - 13
+        return tint == .system ? NSRect(x: x - 56, y: y, width: 78, height: 26) : NSRect(x: x, y: y, width: 26, height: 26)
     }
     var flashRect: NSRect { settingRect(4) }  // the whole line: easier to aim at than the switch
     var loginRect: NSRect { settingRect(5) }
@@ -461,17 +461,25 @@ final class GridView: NSView {
         static let line = rgb(0xB6C4D5, 0x4B576B), picked = rgb(0xB4C3D6, 0x63718A)
         static let text = rgb(0x33435A, 0xE3E9F2), dim = rgb(0x50617A, 0xADB9CB), faint = rgb(0x6B7C94, 0x8592A6)
         static let key = rgb(0xD3DDE8, 0x505D72)  // a key's cap on a tile
-        static let strong = rgb(0x1B2739, 0xFFFFFF), tag = rgb(0x5C7496, 0xC3D0E2), onTag = rgb(0xFFFFFF, 0x242A35), onWhite = rgb(0x3F5271, 0x3F5271)
+        static let strong = rgb(0x1B2739, 0xFFFFFF), tag = rgb(0x5C7496, 0xC3D0E2), onTag = rgb(0xFFFFFF, 0x242A35)
+        static var onWhite: NSColor { Tint.saved == .system ? Tint.accent(1 / 2, over: 0x1B2739) : rgb(0x3F5271, 0x3F5271) }
         static let amber = rgb(0x8F5300, 0xF5A524)  // `updateAmber`, darker by day to be read
     }
 
-    /// The colour of the current workspace, picked under the grid: pearl, or a pastel of the same
-    /// blues. None lighter: what is drawn over it, the ring of the app picked first, is white.
+    /// The colour of the current workspace, picked under the grid. By default macOS's accent colour,
+    /// half of it over the slate of the tiles by night: pure, white fades on yellow (1.6:1), green and
+    /// orange; this way it is 3.3:1 at worst. Or pearl, or a pastel of the same blues. None lighter:
+    /// what is drawn over it, the ring of the app picked first, is white.
     enum Tint: String, CaseIterable {
-        case pearl, pastel, sky, lagoon
+        case system, pearl, pastel, sky, lagoon
+
+        static func accent(_ part: CGFloat, over hex: Int) -> NSColor {
+            let base = Ink.rgb(hex, hex).usingColorSpace(.sRGB)!
+            return NSColor.controlAccentColor.usingColorSpace(.sRGB).flatMap { base.blended(withFraction: part, of: $0) } ?? base
+        }
 
         static var saved: Tint {
-            get { UserDefaults.standard.string(forKey: "tint").flatMap(Tint.init) ?? .pearl }
+            get { UserDefaults.standard.string(forKey: "tint").flatMap(Tint.init) ?? .system }
             set { UserDefaults.standard.set(newValue.rawValue, forKey: "tint") }
         }
 
@@ -481,6 +489,7 @@ final class GridView: NSView {
             case .pastel: Ink.rgb(0x7F9DCA, 0x7F9DCA)
             case .sky: Ink.rgb(0x69A4C1, 0x69A4C1)
             case .lagoon: Ink.rgb(0x5FAAAE, 0x5FAAAE)
+            case .system: Self.accent(1 / 2, over: 0x384253)
             }
         }
     }
@@ -616,14 +625,18 @@ final class GridView: NSView {
 
         write("Color", in: settingRect(3), Self.text, Ink.text)
         for tint in Tint.allCases {
-            let r = tintRect(tint), picked = tint == Tint.saved
-            if picked || isHovered(r) {
+            let r = tintRect(tint).insetBy(dx: 2.75, dy: 2.75), picked = tint == Tint.saved
+            if tint == .system {  // named: a dot alone is one more colour, and a ring of colours reads as a palette to open
+                fill(r, r.height / 2, Ink.tile)
+                write("System", in: NSRect(x: r.minX + 20, y: r.minY, width: r.width - 20, height: r.height), .systemFont(ofSize: 11.5, weight: .medium), Ink.text)
+            }
+            if picked || isHovered(tintRect(tint)) {
                 (picked ? Ink.text : Ink.picked).setStroke()
-                let around = NSBezierPath(ovalIn: r.insetBy(dx: 2.75, dy: 2.75))
+                let around = NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2)
                 around.lineWidth = 1.5
                 around.stroke()
             }
-            fill(r.insetBy(dx: 6, dy: 6), 7, tint.fill)
+            fill(NSRect(x: r.minX + 3.25, y: r.midY - 7, width: 14, height: 14), 7, tint.fill)
         }
 
         for (row, name, on) in [(4, "Flash on switch", Self.flashes), (5, "Open at login", openAtLogin)] as [(Int, String, Bool?)] {
