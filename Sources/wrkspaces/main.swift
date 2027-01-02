@@ -63,6 +63,7 @@ final class App: NSObject, NSApplicationDelegate {
     var unsorted: Set<pid_t> = []
 
     func applicationDidFinishLaunching(_: Notification) {
+        keepOneCopy()  // before the shortcuts are registered and the places read
         setUpStatusItem()
         if AXIsProcessTrusted() {
             start()
@@ -599,6 +600,12 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     @objc func quit() { NSApp.terminate(nil) }
+
+    /// Opened again while it runs: show something, or it looks like the click did nothing.
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+        if !switcher.isVisible { statusItemClicked() }
+        return false
+    }
 
     /// Every way out comes here: our Quit, a signal, but also a Quit Apple event (`osascript`,
     /// logout, shutdown), which never calls `quit()`. Left parked, the windows would be taken
