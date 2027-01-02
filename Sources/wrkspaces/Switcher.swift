@@ -131,33 +131,29 @@ final class GridView: NSView {
 
     static let appsPerTile = 8  // two rows of 4; more shows as "+N"
     static let rowHeight: CGFloat = 36  // a setting, and the footer
-    static let lineHeight: CGFloat = 20  // a shortcut
+    static let shortcutHeight: CGFloat = 64  // a tile of the unfolded shortcuts
     // Vertical layout, top-down: tiles (3 per row, as many rows as workspaces need), then (from
-    // the menu bar icon only) the settings, a separator, the footer and, when unfolded, the
-    // shortcuts: last, so that their toggle stays under the cursor.
+    // the menu bar icon only) the settings, the shortcuts when unfolded, a separator and the
+    // footer. The shortcuts open under their own line, which stays under the cursor.
     // On the first launch a line above the tiles says what just happened.
     var tilesTop: CGFloat { m.pad + (showsIcons && welcome != nil ? 30 : 0) }
     var rows: CGFloat { CGFloat(max(1, (apps.count + 2) / 3)) }
     var tilesBottom: CGFloat { tilesTop + m.tile.height * rows + m.gap * (rows - 1) }
     var settingsTop: CGFloat { tilesBottom + 10 }
-    var separatorY: CGFloat { settingsTop + Self.rowHeight * (openAtLogin == nil ? 5 : 6) + 6 }
+    var separatorY: CGFloat { toggleRect.maxY + 6 + (Self.showsShortcuts ? Self.shortcutHeight + 2 : 0) }
     var footerTop: CGFloat { separatorY + 5 }
-    var linesTop: CGFloat { footerTop + Self.rowHeight + 2 }
-    var shortcuts: [(String, String)] { [
-        ("⌃1 … ⌃\(apps.count)", "Go to workspace"),
-        ("⌃N again", "Pick one of its apps"),
-        ("⌃⇧1 … ⌃⇧\(apps.count)", "Take the window there"),
-        ("Keypad 1 … \(apps.count)", "Same, with ⌃ or ⌃⇧"),
-        ("Hold ⌃", "Show this grid"),
-        ("Drag an app", "Send it to that workspace"),
-        ("…onto an app", "Reorder them"),
-    ] }
+    /// A shortcut is made of keys, SF Symbols or text, each on its cap, and of plain words.
+    private enum Key { case symbol(String), cap(String), word(String) }
+    private var shortcuts: [(String, [Key])] {
+        let control = Key.symbol("control"), digit = Key.cap("1–\(apps.count)")
+        return [("Go there", [control, digit]), ("Send a window", [control, .symbol("shift"), digit]),
+                ("See this grid", [.word("hold"), control]), ("Move an app", [.word("drag it")])]
+    }
 
     /// Sizes the panel to what the grid shows. Its top stays put: the panel hangs from the menu bar.
     func fit() {
         guard let w = window else { return }
-        let height = !showsIcons ? tilesBottom + m.pad
-            : Self.showsShortcuts ? linesTop + CGFloat(shortcuts.count) * Self.lineHeight + 12 : footerTop + Self.rowHeight + 5
+        let height = showsIcons ? footerTop + Self.rowHeight + 5 : tilesBottom + m.pad
         w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - height, width: m.pad * 2 + m.tile.width * 3 + m.gap * 2, height: height), display: true)
     }
 
@@ -375,7 +371,7 @@ final class GridView: NSView {
     }
 
     static let counts = 2...maxWorkspaces
-    static let text = NSFont.systemFont(ofSize: 13)
+    static let text = NSFont.systemFont(ofSize: 13), small = NSFont.systemFont(ofSize: 12)
     func textWidth(_ s: String) -> CGFloat { ceil((s as NSString).size(withAttributes: [.font: Self.text]).width) }
 
     private var left: CGFloat { m.pad + 8 }
@@ -412,6 +408,12 @@ final class GridView: NSView {
     }
     var flashRect: NSRect { settingRect(4) }  // the whole line: easier to aim at than the switch
     var loginRect: NSRect { settingRect(5) }
+    var toggleRect: NSRect { settingRect(openAtLogin == nil ? 5 : 6) }
+    /// As wide together as the workspaces above.
+    private func shortcutRect(_ k: Int) -> NSRect {
+        let n = CGFloat(shortcuts.count), width = (bounds.width - 2 * m.pad - (n - 1) * m.gap) / n
+        return NSRect(x: m.pad + CGFloat(k) * (width + m.gap), y: toggleRect.maxY, width: width, height: Self.shortcutHeight)
+    }
 
     private var windowCount: Int { apps.joined().reduce(0) { $0 + $1.windows } }
     private var canKeepAll: Bool { welcome == .sorted && windowCount > 0 }
@@ -427,12 +429,9 @@ final class GridView: NSView {
     }
 
     private func footerRect(_ x: CGFloat, _ s: String) -> NSRect { NSRect(x: x, y: footerTop, width: textWidth(s), height: Self.rowHeight) }
-    var toggleRect: NSRect { footerRect(left, "Shortcuts") }
     var quitRect: NSRect { footerRect(right - textWidth("Quit"), "Quit") }
     private var versionLabel: String { version + "  ·  " }
-    var versionRect: NSRect {
-        footerRect(((toggleRect.maxX + quitRect.minX - textWidth(versionLabel) - textWidth(footerAction)) / 2).rounded(), versionLabel)
-    }
+    var versionRect: NSRect { footerRect(left, versionLabel) }
     var actionRect: NSRect { footerRect(versionRect.maxX, footerAction) }
     var links: [NSRect] {
         (canKeepAll ? [keepRect] : []) + [quitRect, toggleRect, sliderHit, flashRect] + (openAtLogin == nil ? [] : [loginRect]) + (footerActionEnabled ? [actionRect] : []) + IconStyle.allCases.map(iconRect) + Tint.allCases.map(tintRect)
@@ -461,6 +460,7 @@ final class GridView: NSView {
         static let onCurrent = NSColor.white
         static let line = rgb(0xB6C4D5, 0x4B576B), picked = rgb(0xB4C3D6, 0x63718A)
         static let text = rgb(0x33435A, 0xE3E9F2), dim = rgb(0x50617A, 0xADB9CB), faint = rgb(0x6B7C94, 0x8592A6)
+        static let key = rgb(0xD3DDE8, 0x505D72)  // a key's cap on a tile
         static let strong = rgb(0x1B2739, 0xFFFFFF), tag = rgb(0x5C7496, 0xC3D0E2), onTag = rgb(0xFFFFFF, 0x242A35), onWhite = rgb(0x3F5271, 0x3F5271)
         static let amber = rgb(0x8F5300, 0xF5A524)  // `updateAmber`, darker by day to be read
     }
@@ -634,17 +634,56 @@ final class GridView: NSView {
             fill(NSRect(x: on ? r.maxX - 18 : r.minX + 2, y: r.minY + 2, width: 16, height: 16), 8, on ? Ink.onCurrent : Ink.dim)
         }
 
+        write("Shortcuts", in: toggleRect, Self.text, Ink.text)
+        let tip = NSPoint(x: right - 7, y: toggleRect.midY), open = Self.showsShortcuts, chevron = NSBezierPath()
+        chevron.move(to: open ? NSPoint(x: tip.x - 4.5, y: tip.y - 2.25) : NSPoint(x: tip.x - 1, y: tip.y - 4.5))
+        chevron.line(to: open ? NSPoint(x: tip.x, y: tip.y + 2.25) : NSPoint(x: tip.x + 3.5, y: tip.y))
+        chevron.line(to: open ? NSPoint(x: tip.x + 4.5, y: tip.y - 2.25) : NSPoint(x: tip.x - 1, y: tip.y + 4.5))
+        chevron.lineWidth = 1.5
+        chevron.lineCapStyle = .round
+        chevron.lineJoinStyle = .round
+        (isHovered(toggleRect) ? Ink.text : Ink.dim).setStroke()
+        chevron.stroke()
+        if open {
+            for (k, (action, keys)) in shortcuts.enumerated() {
+                let r = shortcutRect(k)
+                fill(r, m.tileRadius, Ink.tile)
+                drawKeys(keys, in: NSRect(x: r.minX, y: r.minY + 11, width: r.width, height: 22))
+                write(action, in: NSRect(x: r.minX, y: r.minY + 38, width: r.width, height: 20), Self.small, Ink.text, .center)
+            }
+        }
+
         Ink.line.setFill()
         NSRect(x: left, y: separatorY, width: right - left, height: 1).fill()
-        write("Shortcuts", in: toggleRect, Self.text, Self.showsShortcuts || isHovered(toggleRect) ? Ink.text : Ink.dim)
         write(versionLabel, in: versionRect, Self.text, Ink.dim)
         write(footerAction, in: actionRect, Self.text, footerAmber ? Ink.amber : footerActionEnabled && isHovered(actionRect) ? Ink.text : Ink.dim)
         write("Quit", in: quitRect, Self.text, isHovered(quitRect) ? Ink.text : Ink.dim)
-        guard Self.showsShortcuts else { return }
-        for (k, (keys, action)) in shortcuts.enumerated() {
-            let line = NSRect(x: left, y: linesTop + CGFloat(k) * Self.lineHeight, width: right - left, height: Self.lineHeight)
-            write(keys, in: line, .systemFont(ofSize: 13, weight: .medium), Ink.text)
-            write(action, in: line.offsetBy(dx: 130, dy: 0), Self.text, Ink.dim)
+    }
+
+    private func drawKeys(_ keys: [Key], in line: NSRect) {
+        let capFont = NSFont.systemFont(ofSize: 12, weight: .medium), gap: CGFloat = 4
+        let widths = keys.map { key -> CGFloat in
+            switch key {
+            case .symbol: 22
+            case .cap(let s): ceil((s as NSString).size(withAttributes: [.font: capFont]).width) + 12
+            case .word(let s): ceil((s as NSString).size(withAttributes: [.font: Self.small]).width) + 1
+            }
+        }
+        var x = line.midX - (widths.reduce(0, +) + gap * CGFloat(keys.count - 1)) / 2
+        for (key, width) in zip(keys, widths) {
+            let r = NSRect(x: x, y: line.minY, width: width, height: line.height)
+            x += width + gap
+            if case .word(let s) = key {
+                write(s, in: r, Self.small, Ink.dim)
+                continue
+            }
+            fill(r, 6, Ink.key)
+            if case .cap(let s) = key { write(s, in: r, capFont, Ink.text, .center) }
+            guard case .symbol(let name) = key,  // the "⌃" of the text font is tiny
+                  let symbol = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+                      .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold)) else { continue }
+            tinted(symbol, Ink.text).draw(in: NSRect(x: r.midX - symbol.size.width / 2, y: r.midY - symbol.size.height / 2, width: symbol.size.width, height: symbol.size.height),
+                                          from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
     }
 }
