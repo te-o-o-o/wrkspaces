@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Color**, under the grid, starts with **System**: the accent color of your Mac, softened to go with the grid. It follows the one picked in System Settings.
+
+### Changed
+
+- **System** is the color by default, instead of the dark pearl blue. A color you picked yourself stays.
+
 ## 0.7.1 (2027-01-02)
 
 ### Changed
